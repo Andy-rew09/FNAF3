@@ -1,5 +1,14 @@
 // FNAF 3 radar hack — FNAF 2-style minimap overlay, written from scratch.
-// v4 (2026-11-29): RETROFIT of the FNAF 2 radar design Ralph likes.
+// v4.1 (2026-11-29): MANUAL PLACEMENT STICKS. Ralph: phantoms (Mangle,
+// BB) were "stuck in my office" — drag one to a room and the tracker
+// snapped it straight back to the office on the next 500 ms tick,
+// because an "active" phantom always maps to the office. Fix: the
+// tracker now only moves a label when its TRACKED location actually
+// CHANGES. A label you drag stays where you put it until the game
+// itself moves that animatronic (Springtrap changes room, a phantom
+// goes idle). The drag still fires the relocate (bridge move()).
+// v4: FNAF 2 retrofit — real room layout, coloured name labels,
+// rooms + vents, wider panel.
 // The old v3 minimap was a schematic vertical list in a narrow panel.
 // v4 is a real 2D map like the FNAF 2 screenshots: room boxes laid out
 // in the building's actual shape, cam numbers on each room, and a
@@ -311,7 +320,13 @@
     Object.keys(icons).forEach(function (k) { placeIcon(k, 'dock'); });
 
     // Live tracker: bridge fires 'fnaf3-radar-locations' every ~500 ms.
-    // Move each label to its tracked room (never while it's being dragged).
+    // v4.1: only move a label when its TRACKED location actually
+    // CHANGES. A label you drag stays where you put it — the tracker
+    // no longer snaps it back every tick just because the underlying
+    // state (e.g. an "active" phantom) still maps to the office. It
+    // moves again only when the game itself moves that animatronic
+    // (Springtrap changes room, a phantom goes idle).
+    var lastTrackedRoom = {};
     window.addEventListener('fnaf3-radar-locations', function (ev) {
       var locs = (ev && ev.detail) || {};
       Object.keys(icons).forEach(function (key) {
@@ -321,13 +336,17 @@
         var roomId = 'dock';
         if (key === 'springtrap') {
           if (info.location && info.location.indexOf('cam-') === 0) roomId = info.location;
+          else if (info.location === 'office') roomId = 'office';
           else roomId = 'dock'; // unviewed: back to the dock, not the office
         } else {
           if (info.location === 'active') roomId = 'office';
           else if (info.location === 'idle') roomId = 'dock';
           else roomId = 'dock'; // no object (Bonnie): dock
         }
-        if (roomId) placeIcon(key, roomId);
+        if (lastTrackedRoom[key] !== roomId) {
+          lastTrackedRoom[key] = roomId;
+          placeIcon(key, roomId);
+        }
         // Tooltip + status line show the tracker's label/detail.
         icons[key].title = (DISPLAY[key] || key) + ' — ' + (info.label || '');
         if (info.detail) icons[key].title += ' · ' + info.detail;

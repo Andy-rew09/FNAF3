@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Five Nights at Freddy's 3</title>
     <link rel="icon" href="favicon.ico" />
+    <link rel="stylesheet" href="radar.css" />
     <style>
         html {
             display: block;
@@ -143,6 +144,7 @@
     <div class="glitch"></div>
     <img src="resources/vignette.png" class="vignette">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="radar.js"></script>
 </body>
 <!--Made by irv77-->
 <script>
@@ -264,7 +266,10 @@
             const script = document.createElement('script');
             script.src = 'src/Runtime.js';
             script.onload = () => {
-                new Runtime("MMFCanvas", runtimecanvas);
+                window.__fnaf3Runtime = new Runtime("MMFCanvas", runtimecanvas);
+                const bridge = document.createElement('script');
+                bridge.src = 'radar-bridge.js';
+                document.head.appendChild(bridge);
             };
             document.getElementById('MMFCanvas').style.display = 'block';
             document.getElementById('selection').style.display = 'none';

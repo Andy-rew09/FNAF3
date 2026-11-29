@@ -208,7 +208,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.0-2026-11-29',
+            ok: true, version: 'v1.2-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -348,6 +348,20 @@
     // room — RELOCATE, not pin.
     // phantom: set its `forced X` flag = 1 (force-spawn). Destination
     // is ignored — phantoms appear in the office, not on cams.
+    //
+    // v1.2: viewCam() — click a cam room on the minimap to VIEW that
+    // camera in-game: writes the `load cam` counter (the same counter
+    // the game's own cam buttons set when clicked). Open the monitor
+    // in-game first; the poke switches the feed. Unproven live — if
+    // the feed doesn't switch, the monitor-open flag (`viewing`) is
+    // the next thing to find.
+    function viewCam(camNum) {
+        var n = parseInt(camNum, 10);
+        if (!(n >= 1 && n <= 15)) { log('viewCam: bad cam ' + camNum); return false; }
+        var ok = setCounter('load cam', n);
+        log('view cam ' + (n < 10 ? '0' + n : n) + ': ' + (ok ? 'load cam set' : 'FAILED'));
+        return ok;
+    }
     function move(animatronic, destination) {
         animatronic = normalizeName(animatronic);
         destination = (destination || '').toLowerCase();
@@ -386,11 +400,11 @@
     window.addEventListener('fnaf3-radar-move', onRadarMove);
 
     window.__fnaf3RadarBridge = {
-        probe: probe, move: move, liveRecord: liveRecord,
+        probe: probe, move: move, viewCam: viewCam, liveRecord: liveRecord,
         liveObjects: liveObjects, getCounter: getCounter,
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
-        version: 'v1.1-2026-11-29'
+        version: 'v1.2-2026-11-29'
     };
-    log('radar-bridge loaded (v1.1). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.2). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

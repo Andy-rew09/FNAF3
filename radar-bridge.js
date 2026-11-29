@@ -30,15 +30,23 @@
 //     v1.0 used `rt.Pc` and that is why probe() failed with
 //     'no-frame' even in a night: on the Runtime, `Pc` is undefined;
 //     `Pc` is a property of the APP, the object controller, see
-//     below). The frame is `Qc.G`, names are at `Qc.Pc.qk(Cf).Pv`
+//     below). The frame is `Qc.G`, names are at `Qc.Pc.qk(Ue).Pv`
 //     (see below). Fall back to rt itself so stubbed harnesses keep
 //     working.
-//   - Names: each live object carries `Cf` (its OI index, read from
-//     the file at creation: `this.Cf = a.s()`). The name is
-//     `app.Pc.qk(obj.Cf).Pv` — `app.Pc` is the object controller
+//   - Names: `Cf` is the OI index ONLY on the frame's object
+//     DESCRIPTOR (`ya.load: this.Cf = a.s()`), NOT on live
+//     instances — v1.0-v1.2 used `obj.Cf` and probe() found nothing
+//     (2026-11-29: ok:true, 200 live, found:{}). Live instances
+//     carry `Ue` (OI index), stamped by the frame at registration
+//     (`ru(): k.Ue = b`, FNAF 4's parallel is `k.Se = b`; the base
+//     class F inits `this.Ue = 0`). The name is
+//     `app.Pc.qk(obj.Ue).Pv` — `app.Pc` is the object controller
 //     (FNAF 4's `app.Oc`), `qk` is its index->definition lookup
 //     (FNAF 4's `nk`), and `Pv` is the editor name string, set from
 //     chunk 17477 (`this.wc[b].Pv = a.Mb()`, FNAF 4's `Qv`/`Lb()`).
+//     v1.3: objectName() reads `obj.Ue` first, falls back to the
+//     sprite's own `obj.ae.Pv` (`fa` stores its definition as `ae`),
+//     then to `qk(obj.Cf)` for descriptor-shaped objects.
 //   - Position: `obj.u` = X, `obj.o` = Y (expression evaluators
 //     `Vc` reads `b.u`, `Uc` reads `b.o`). Dirty flags `obj.b.L` /
 //     `obj.b.Pa`; moved-flag `obj.A.P` (64 hits, same as FNAF 4).
@@ -157,16 +165,24 @@
         return a && a.G ? a.G : null;
     }
 
-    // Editor name of a live object: app.Pc.qk(obj.Cf).Pv (see header).
-    // Falls back to null (never throws) — probe() then dumps raw Cf
-    // values so the .mfa OI inventory can map them instead.
+    // Editor name of a live object: app.Pc.qk(obj.Ue).Pv (see header).
+    // Sprites also carry their definition as obj.ae (fa stores it),
+    // so obj.ae.Pv is a fallback; qk(obj.Cf) is a last resort for
+    // descriptor-shaped objects. Falls back to null (never throws).
     function objectName(rt, obj) {
         try {
+            if (obj.ae && typeof obj.ae.Pv === 'string') return obj.ae.Pv;
             var a = app();
             if (!a || !a.Pc || typeof a.Pc.qk !== 'function') return null;
-            if (typeof obj.Cf !== 'number') return null;
-            var def = a.Pc.qk(obj.Cf);
-            return def && typeof def.Pv === 'string' ? def.Pv : null;
+            if (typeof obj.Ue === 'number') {
+                var def = a.Pc.qk(obj.Ue);
+                if (def && typeof def.Pv === 'string') return def.Pv;
+            }
+            if (typeof obj.Cf === 'number') {
+                var def2 = a.Pc.qk(obj.Cf);
+                return def2 && typeof def2.Pv === 'string' ? def2.Pv : null;
+            }
+            return null;
         } catch (e) { return null; }
     }
 
@@ -208,7 +224,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.2-2026-11-29',
+            ok: true, version: 'v1.3-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -217,7 +233,7 @@
             if (!list || !list.length) { report.missing.push(name); return; }
             var o = list[0];
             var info = {
-                count: list.length, Cf: o.Cf, type: o.Ca,
+                count: list.length, Ue: o.Ue, type: o.Da,
                 x: o.u, y: o.o,
                 hasAV: !!(o.S && o.S.Ta),
                 avLength: o.S && o.S.Ta ? o.S.Ta.length : null,
@@ -404,7 +420,7 @@
         liveObjects: liveObjects, getCounter: getCounter,
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
-        version: 'v1.2-2026-11-29'
+        version: 'v1.3-2026-11-29'
     };
-    log('radar-bridge loaded (v1.2). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.3). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

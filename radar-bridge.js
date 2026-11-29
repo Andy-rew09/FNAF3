@@ -1,5 +1,13 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.8)
-// STATUS 2026-11-29: v1.8. Play Audio recharge (fixMonitorButtons):
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.9)
+// STATUS 2026-11-29: v1.9. LIVE RADAR: Springtrap's label now follows
+// `turn` (prime candidate for his REAL current cam) instead of `load
+// cam` (the cam the player is viewing). This is a live test of the
+// turn hypothesis — if the label follows him to the room he's actually
+// in, turn is his cam; if it's wrong, the detail line shows both turn
+// and view so they can be compared. Falls back to `load cam` when turn
+// is out of range (0, >15, missing). v1.8: Play Audio recharge
+// (PLAY_READY_AT = 5). v1.7: force Play Audio visible (ta=false port
+// bug). v1.6: big buttons + text via Aa.Nd. v1.5: cam labels via Aa.Nd.
 // v1.7 forced Play Audio visible on the camera map unconditionally,
 // so it stayed up while the audio was recharging (Ralph: "doesnt go
 // away once its recharging"). The game tracks the recharge with the
@@ -277,7 +285,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.8-2026-11-29',
+            ok: true, version: 'v1.9-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -501,19 +509,30 @@
     function getLocations() {
         var out = {};
         var map = liveObjects();
-        // Springtrap.
+        // Springtrap — LIVE RADAR (v1.9): his label now follows `turn`,
+        // the prime candidate for his REAL current cam, instead of
+        // `load cam` (the cam the player is viewing). This is a live
+        // test of the turn hypothesis: if the label follows him to the
+        // room he's actually in, turn is his cam. If turn is out of
+        // range (0, >15, or missing) we fall back to `load cam`. The
+        // detail shows both so the two can be compared live.
         var loadCam = map['load cam'] && map['load cam'][0];
         var lc = (loadCam && typeof loadCam.oa === 'number') ? loadCam.oa : null;
         var ai = map['AI'] && map['AI'][0];
         var mc = map['move counter'] && map['move counter'][0];
         var turn = map['turn'] && map['turn'][0];
+        var tv = (turn && typeof turn.oa === 'number') ? turn.oa : null;
         var detail = [];
         if (ai && typeof ai.oa === 'number') detail.push('AI ' + ai.oa);
         if (mc && typeof mc.oa === 'number') detail.push('move ' + mc.oa);
-        if (turn && typeof turn.oa === 'number') detail.push('turn ' + turn.oa);
+        if (tv !== null) detail.push('turn ' + tv);
+        if (lc !== null) detail.push('view ' + lc);
+        var cam = null;
+        if (tv !== null && tv >= 1 && tv <= 15) cam = tv;
+        else if (lc !== null && lc >= 1 && lc <= 15) cam = lc;
         out.springtrap = {
-            location: (lc && lc >= 1 && lc <= 15) ? ('cam-' + (lc < 10 ? '0' + lc : lc)) : 'unviewed',
-            label: (lc && lc >= 1 && lc <= 15) ? ('Cam ' + (lc < 10 ? '0' + lc : lc)) : TRACK_LABELS.unviewed,
+            location: cam ? ('cam-' + (cam < 10 ? '0' + cam : cam)) : 'unviewed',
+            label: cam ? ('Cam ' + (cam < 10 ? '0' + cam : cam)) : TRACK_LABELS.unviewed,
             detail: detail.length ? detail.join(' · ') : null
         };
         // Phantoms.
@@ -681,7 +700,7 @@
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
         fixMonitorButtons: fixMonitorButtons,
-        version: 'v1.8-2026-11-29'
+        version: 'v1.9-2026-11-29'
     };
-    log('radar-bridge loaded (v1.8). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.9). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

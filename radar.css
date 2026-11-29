@@ -1,53 +1,182 @@
-/* FNAF 3 radar — minimap on the right side, always visible */
+/* FNAF 3 radar — FNAF 2-style minimap (v4). A real 2D map like the
+   FNAF 2 screenshots: dark map, white room outlines, cam numbers on
+   each room, and a coloured name label per animatronic sitting on its
+   room. Rooms + vents both on the map. Panel is wider now (360px) so
+   the map is actually readable. Always visible on the right side of
+   the screen (over the game), collapsible with the ◀ tab. */
 #fnaf3-radar {
-  position: fixed; top: 0; right: 0; bottom: 0; width: 200px;
-  z-index: 9999; pointer-events: auto;
-  background: rgba(0,0,0,0.82); color: #fff;
-  font-family: monospace, sans-serif; font-size: 13px;
-  padding: 10px 8px; box-sizing: border-box;
-  border-left: 2px solid #a00; overflow-y: auto;
-  user-select: none; -webkit-user-select: none; touch-action: none;
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  width: 360px;
+  z-index: 9999;
+  background: rgba(8, 8, 12, 0.92);
+  border: 1px solid #555;
+  border-radius: 8px;
+  color: #eee;
+  font-family: "Courier New", monospace;
+  padding: 8px 10px 10px;
+  box-sizing: border-box;
+  user-select: none;
 }
-#fnaf3-radar.collapsed { width: 26px; overflow: hidden; padding: 10px 2px; }
-#fnaf3-radar.collapsed h2,
-#fnaf3-radar.collapsed .minimap,
-#fnaf3-radar.collapsed #fnaf3-radar-last { display: none; }
+#fnaf3-radar h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  letter-spacing: 3px;
+  color: #ffd94d;
+  text-align: center;
+}
 #fnaf3-radar .collapse {
-  position: absolute; top: 6px; left: 6px; z-index: 10001;
-  background: #222; border: 1px solid #666; border-radius: 3px;
-  width: 20px; height: 20px; line-height: 18px; text-align: center;
-  cursor: pointer; font-size: 11px; color: #ccc;
+  position: absolute;
+  top: 6px;
+  left: -22px;
+  width: 20px;
+  height: 28px;
+  line-height: 28px;
+  text-align: center;
+  background: rgba(8, 8, 12, 0.92);
+  border: 1px solid #555;
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+  cursor: pointer;
+  color: #ffd94d;
+  font-size: 12px;
 }
-#fnaf3-radar h2 { margin: 0 0 8px; font-size: 16px; letter-spacing: 3px; color: #f33; text-align: center; }
+#fnaf3-radar.collapsed .minimap,
+#fnaf3-radar.collapsed #fnaf3-radar-last {
+  display: none;
+}
+#fnaf3-radar.collapsed {
+  width: auto;
+  padding: 8px 10px;
+}
+#fnaf3-radar.collapsed h2 {
+  margin: 0;
+}
 #fnaf3-radar .minimap {
-  position: relative; display: flex; flex-wrap: wrap; gap: 5px;
-  border: 1px solid #555; border-radius: 4px; background: #0a0a0a;
-  padding: 5px; box-sizing: border-box;
+  position: relative;
 }
-#fnaf3-radar .cams { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-#fnaf3-radar .vents { width: 52px; display: flex; flex-direction: column; gap: 4px; }
-#fnaf3-radar .dock {
-  flex: 0 0 100%; min-height: 78px; box-sizing: border-box;
-  border-top: 1px dashed #555; padding-top: 4px; position: relative;
+/* Main map area: rooms in their real layout (absolute, centred on
+   their normalised position). */
+#fnaf3-radar .map-area {
+  position: relative;
+  width: 100%;
+  height: 290px;
+  background: #101018;
+  border: 1px solid #444;
+  border-radius: 4px;
+  overflow: hidden;
 }
-#fnaf3-radar .dock-label { font-size: 10px; color: #888; text-align: center; line-height: 1.3; }
 #fnaf3-radar .room {
-  background: #181818; border: 1px solid #555; border-radius: 3px;
-  padding: 7px 2px; text-align: center; font-size: 11px; color: #ddd;
-  box-sizing: border-box; cursor: pointer; min-height: 26px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 52px;
+  height: 34px;
+  line-height: 34px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  color: #ddd;
+  background: #1c1c28;
+  border: 2px solid #e8e8e8;
+  border-radius: 3px;
+  box-sizing: border-box;
+  cursor: pointer;
 }
-#fnaf3-radar .room.office { background: #331111; border-color: #a00; color: #fff; font-weight: bold; }
-#fnaf3-radar .room.vent { font-size: 10px; padding: 5px 2px; min-height: 22px; }
-#fnaf3-radar .room.over { background: #500; border: 1px solid #f33; color: #fff; }
+#fnaf3-radar .room.office {
+  width: 64px;
+  height: 30px;
+  line-height: 30px;
+  color: #fff;
+  background: #3a2a4a;
+  border-color: #c9a0ff;
+}
+#fnaf3-radar .room.over {
+  outline: 3px solid #ffd94d;
+  outline-offset: 1px;
+  background: #3a3410;
+}
+/* Vent strip under the main map. */
+#fnaf3-radar .vent-area {
+  position: relative;
+  width: 100%;
+  height: 96px;
+  margin-top: 6px;
+  background: #0d1410;
+  border: 1px solid #3a5a3a;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#fnaf3-radar .vent-title {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #7fd47f;
+}
+#fnaf3-radar .room.vent {
+  width: 52px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 10px;
+  background: #14201a;
+  border-color: #7fd47f;
+  color: #bfe8bf;
+}
+/* Roster dock for idle / unplaced labels. */
+#fnaf3-radar .dock {
+  position: relative;
+  margin-top: 6px;
+  min-height: 74px;
+  background: #14141c;
+  border: 1px dashed #555;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#fnaf3-radar .dock-label {
+  font-size: 10px;
+  color: #999;
+  padding: 3px 6px;
+  line-height: 1.3;
+}
+/* Animatronic name labels (FNAF 2 style): a small coloured tag with
+   the name, sitting on its room. Draggable. */
 #fnaf3-radar .icon {
-  position: absolute; z-index: 10000; width: 26px; height: 26px;
-  line-height: 26px; text-align: center; font-size: 14px; font-weight: bold;
-  border-radius: 50%; cursor: grab; touch-action: none;
-  border: 2px solid #fff; color: #fff; box-sizing: border-box;
-  pointer-events: auto;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #111;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+  touch-action: none;
 }
-#fnaf3-radar .icon.springtrap { background: #6a4a00; border-color: #fa0; }
-#fnaf3-radar .icon.phantom { background: #333; border-color: #aaa; }
-#fnaf3-radar .icon.dragging { cursor: grabbing; z-index: 10002; opacity: 0.9; }
-#fnaf3-radar .icon.armed { outline: 2px solid #fa0; outline-offset: 2px; }
-#fnaf3-radar-last { margin-top: 10px; font-size: 11px; color: #ccc; text-align: center; }
+#fnaf3-radar .icon.springtrap {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+#fnaf3-radar .icon.dragging {
+  cursor: grabbing;
+  opacity: 0.9;
+  z-index: 20;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8);
+}
+#fnaf3-radar .icon.armed {
+  outline: 2px solid #ffd94d;
+  outline-offset: 1px;
+}
+#fnaf3-radar-last {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #bbb;
+  text-align: center;
+  min-height: 14px;
+}

@@ -224,7 +224,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.3-2026-11-29',
+            ok: true, version: 'v1.4-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -371,6 +371,62 @@
     // in-game first; the poke switches the feed. Unproven live — if
     // the feed doesn't switch, the monitor-open flag (`viewing`) is
     // the next thing to find.
+    // v1.4: `force to` is NOT created on the night at frame start
+    // (probe v1.3: live, but `force to` missing — it is a real
+    // Counter in the .mfa, grouped with DEMO?/test counters, so the
+    // game creates it on demand). Two fixes: (a) move() no longer
+    // ABORTS when `force to` is missing — it fires `force move`
+    // anyway (v1.3 aborted, so the drag did nothing at all); (b)
+    // createObject() creates a missing object at runtime through
+    // the frame's own create function `ru()`, called EXACTLY the way
+    // the frame's own loader calls it:
+    //   ru(desc.Si, desc.Cf, 2147483648, 2147483648, -1, 0, -1, -1)
+    // (a=descriptor Si, b=OI index, c/d=position-or-default sentinel,
+    // e=-1, f=0 flags, g=-1 -> descriptor's own slot, m=-1 first free
+    // slot). The descriptor is found by iterating frame.w.vd via
+    // vq()/$n() and matching qk(e.Cf).Pv to the name.
+    function findDescriptor(name) {
+        try {
+            var fr = frame(), a = app();
+            if (!fr || !fr.w || !fr.w.vd || typeof fr.w.vd.vq !== 'function') return null;
+            if (!a || !a.Pc || typeof a.Pc.qk !== 'function') return null;
+            var e = fr.w.vd.vq(), guard = 0;
+            while (e && guard++ < 5000) {
+                try {
+                    if (typeof e.Cf === 'number') {
+                        var def = a.Pc.qk(e.Cf);
+                        if (def && def.Pv === name) return { Si: e.Si, Cf: e.Cf };
+                    }
+                } catch (err) { /* next */ }
+                e = fr.w.vd.$n();
+            }
+        } catch (err) { /* fall through */ }
+        return null;
+    }
+    function createObject(name) {
+        var fr = frame();
+        if (!fr || typeof fr.ru !== 'function') {
+            log('createObject: frame.ru not available'); return -1;
+        }
+        if (liveRecord(name)) { log('createObject: ' + name + ' already live'); return -2; }
+        var desc = findDescriptor(name);
+        if (!desc) { log('createObject: no descriptor found for ' + name); return -1; }
+        var slot = -1;
+        try {
+            slot = fr.ru(desc.Si, desc.Cf, 2147483648, 2147483648, -1, 0, -1, -1);
+        } catch (err) {
+            log('createObject: ru() threw: ' + (err && err.message));
+            return -1;
+        }
+        var live = !!liveRecord(name);
+        log('createObject: ' + name + ' -> slot ' + slot + (live ? ' (now live)' : ' (STILL NOT LIVE)'));
+        return live ? slot : -1;
+    }
+    function ensureForceTo() {
+        if (liveRecord('force to')) return true;
+        log('force to is not live — creating it through the frame loader');
+        return createObject('force to') >= 0;
+    }
     function viewCam(camNum) {
         var n = parseInt(camNum, 10);
         if (!(n >= 1 && n <= 15)) { log('viewCam: bad cam ' + camNum); return false; }
@@ -388,7 +444,14 @@
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
             var okTo = setCounter('force to', target);
-            if (!okTo) { log('move aborted: force to not set (force move NOT fired)'); return false; }
+            if (!okTo) {
+                // `force to` is not live yet (created on demand by the
+                // game) — create it, then set it. If creation fails,
+                // fire `force move` anyway: v1.3 aborted here, which
+                // is why the drag did nothing at all.
+                if (ensureForceTo()) okTo = setCounter('force to', target);
+                if (!okTo) log('warning: force to still not set — firing force move anyway');
+            }
             var okMove = setCounter('force move', 1);
             log('relocate Springtrap -> ' + destination + ' (force to=' + target + '): ' +
                 (okMove ? 'force move fired' : 'FORCE MOVE FAILED'));
@@ -420,7 +483,8 @@
         liveObjects: liveObjects, getCounter: getCounter,
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
-        version: 'v1.3-2026-11-29'
+        createObject: createObject, findDescriptor: findDescriptor,
+        version: 'v1.4-2026-11-29'
     };
-    log('radar-bridge loaded (v1.3). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.4). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

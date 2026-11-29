@@ -1,5 +1,16 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.7)
-// STATUS 2026-11-29: v1.7. Play Audio fix (fixMonitorButtons): the
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.8)
+// STATUS 2026-11-29: v1.8. Play Audio recharge (fixMonitorButtons):
+// v1.7 forced Play Audio visible on the camera map unconditionally,
+// so it stayed up while the audio was recharging (Ralph: "doesnt go
+// away once its recharging"). The game tracks the recharge with the
+// `play counter` Counter: it counts UP over time and RESETS to ~0 when
+// audio is played (observed 4 -> 5, then 7, then 1 after a press).
+// Audio was playable at counter 7, so the ready threshold is <= 7;
+// PLAY_READY_AT = 5 (tune if the button comes back too early/late).
+// Now: on the camera map the button shows only when the counter is at
+// or above the threshold (ready), and hides while it is below it
+// (recharging). v1.7: force Play Audio visible (ta=false port bug).
+// v1.6: big buttons + text via Aa.Nd. v1.5: cam labels via Aa.Nd + pin.
 // Play Audio button + text are ta=false (hidden by the game) on the
 // camera map, where they should be visible — Ralph sees only "a couple
 // dots" and the button flashes up for a second when pressed, then
@@ -266,7 +277,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.7-2026-11-29',
+            ok: true, version: 'v1.8-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -387,19 +398,25 @@
             cont.Nd(obj, cont.children.length);
         }
     }
-    // --- monitor button visibility (v1.7) --------------------------------
+    // --- monitor button visibility (v1.7, recharge-aware in v1.8) --------
     // The Play Audio button + text are ta=false (hidden by the game) on
     // the camera map, where they should be visible — Ralph sees only "a
     // couple dots" and the button flashes up for a second when pressed,
     // then vanishes (the game re-hides it). Its picture is FINE (img 426
     // is 98% solid; play text img 366 has content) — the game is hiding
-    // the objects, not failing to load them. Fix: force the right pair
-    // visible for the map that's showing. Room labels ta=true means the
-    // camera map is up (monitor open); vent labels ta=true means the
-    // vent map is up. Only forces the pair for the active map, so Play
-    // Audio never leaks onto the vent map (and Seal Vent never leaks
-    // onto the camera map). When neither map is up (monitor closed),
-    // forces nothing.
+    // the objects, not failing to load them. v1.8: the button must still
+    // hide while the audio is recharging. The game tracks the recharge
+    // with the `play counter` Counter (counts up, resets to ~0 on play;
+    // audio was playable at 7, so the ready threshold is <= 7).
+    // PLAY_READY_AT = 5: show the button only when the counter is at
+    // or above it (ready); hide it while below it (recharging). Tune
+    // this number if the button comes back too early or too late.
+    // Map detection: room labels ta=true = camera map, vent labels
+    // ta=true = vent map. Only forces the pair for the active map, so
+    // Play Audio never leaks onto the vent map (and Seal Vent never
+    // leaks onto the camera map). When neither map is up (monitor
+    // closed), forces nothing.
+    var PLAY_READY_AT = 5;
     function fixMonitorButtons() {
         var map = liveObjects();
         var roomLabel = map['CAM 01 text'] && map['CAM 01 text'][0];
@@ -407,9 +424,13 @@
         var onCamMap = !!(roomLabel && roomLabel.ta);
         var onVentMap = !!(ventLabel && ventLabel.ta);
         if (onCamMap) {
+            var pc = map['play counter'] && map['play counter'][0];
+            var ready = !pc || (typeof pc.oa === 'number' && pc.oa >= PLAY_READY_AT);
             ['play button', 'play text'].forEach(function (name) {
                 var o = map[name] && map[name][0];
-                if (o) { if (!o.ta) o.ta = true; bringToFront(o); }
+                if (!o) return;
+                if (ready) { if (!o.ta) o.ta = true; bringToFront(o); }
+                else if (o.ta) { o.ta = false; }
             });
         }
         if (onVentMap) {
@@ -660,7 +681,7 @@
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
         fixMonitorButtons: fixMonitorButtons,
-        version: 'v1.7-2026-11-29'
+        version: 'v1.8-2026-11-29'
     };
-    log('radar-bridge loaded (v1.7). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.8). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

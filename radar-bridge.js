@@ -1,5 +1,16 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.6)
-// STATUS 2026-11-29: v1.6. Extends the v1.5 cam-label fix to the two
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.7)
+// STATUS 2026-11-29: v1.7. Play Audio fix (fixMonitorButtons): the
+// Play Audio button + text are ta=false (hidden by the game) on the
+// camera map, where they should be visible — Ralph sees only "a couple
+// dots" and the button flashes up for a second when pressed, then
+// vanishes (the game re-hides it). Its picture is FINE (img 426 is
+// 98% solid, 7888/8004 px; play text img 366 has content) — the game
+// is hiding the objects, not failing to load them. Fix: force the
+// right pair visible for the map that's showing (room labels ta=true
+// = camera map, vent labels ta=true = vent map), so Play Audio never
+// leaks onto the vent map and Seal Vent never leaks onto the camera
+// map. Re-applied every 500 ms. v1.6: big buttons + text via Aa.Nd.
+// v1.5: cam labels via Aa.Nd + pin. v1.4: createObject/ensureForceTo.
 // big monitor buttons — Play Audio ("play noise") and the vent-map
 // toggle ("vent cam button"). Same disease as the cam labels: their
 // text labels (play text / toggle text) sit left of big solid buttons
@@ -255,7 +266,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.6-2026-11-29',
+            ok: true, version: 'v1.7-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -376,6 +387,39 @@
             cont.Nd(obj, cont.children.length);
         }
     }
+    // --- monitor button visibility (v1.7) --------------------------------
+    // The Play Audio button + text are ta=false (hidden by the game) on
+    // the camera map, where they should be visible — Ralph sees only "a
+    // couple dots" and the button flashes up for a second when pressed,
+    // then vanishes (the game re-hides it). Its picture is FINE (img 426
+    // is 98% solid; play text img 366 has content) — the game is hiding
+    // the objects, not failing to load them. Fix: force the right pair
+    // visible for the map that's showing. Room labels ta=true means the
+    // camera map is up (monitor open); vent labels ta=true means the
+    // vent map is up. Only forces the pair for the active map, so Play
+    // Audio never leaks onto the vent map (and Seal Vent never leaks
+    // onto the camera map). When neither map is up (monitor closed),
+    // forces nothing.
+    function fixMonitorButtons() {
+        var map = liveObjects();
+        var roomLabel = map['CAM 01 text'] && map['CAM 01 text'][0];
+        var ventLabel = map['cam 12 text'] && map['cam 12 text'][0];
+        var onCamMap = !!(roomLabel && roomLabel.ta);
+        var onVentMap = !!(ventLabel && ventLabel.ta);
+        if (onCamMap) {
+            ['play button', 'play text'].forEach(function (name) {
+                var o = map[name] && map[name][0];
+                if (o) { if (!o.ta) o.ta = true; bringToFront(o); }
+            });
+        }
+        if (onVentMap) {
+            ['seal vent button', 'seal vent text'].forEach(function (name) {
+                var o = map[name] && map[name][0];
+                if (o) { if (!o.ta) o.ta = true; bringToFront(o); }
+            });
+        }
+    }
+
     function fixCamLabels() {
         var map = liveObjects();
         CAM_LABELS.forEach(function (pair) {
@@ -485,6 +529,7 @@
     if (typeof window.setInterval === 'function') {
         window.setInterval(broadcastLocations, 500);
         window.setInterval(fixCamLabels, 500);
+        window.setInterval(fixMonitorButtons, 500);
     }
 
     // --- the move ------------------------------------------------------------
@@ -614,7 +659,8 @@
         getLocations: getLocations, broadcastLocations: broadcastLocations,
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
-        version: 'v1.6-2026-11-29'
+        fixMonitorButtons: fixMonitorButtons,
+        version: 'v1.7-2026-11-29'
     };
-    log('radar-bridge loaded (v1.6). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.7). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

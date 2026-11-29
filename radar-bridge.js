@@ -1,5 +1,24 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.0)
-// STATUS 2026-11-29: v1.0. First FNAF 3 bridge. The design is RELOCATE,
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.5)
+// STATUS 2026-11-29: v1.5. Adds the cam-label fix (fixCamLabels):
+// the room cam-number labels (CAM 01 text, cam 02 text, ... and the
+// gibberish-named ones asdg/fdg/rteyer/fdg 2/asdfg/fdhg/dfgh/sdh/fdhg
+// — those ARE the labels for cams 04-09, 11, 14, 15, positioned
+// exactly 23 left / 14 up from their buttons) are drawn UNDER their
+// room buttons (solid 60x40 boxes, img 81), so 02/03/04/08/09/10
+// read as blank grey boxes. The labels exist, are shown (ta=true),
+// and their pictures have content (~200 visible px each) — they're
+// just buried. Hiding the map / camera screen / monitor / a button
+// one at a time proved the BUTTON is what covers them (hiding button
+// 02 made CAM 02 appear). Fix: move each room label to the END of its
+// draw-list container with the runtime's own Aa.Nd (move child to
+// index) — that only touches the DRAW list, not the object registry
+// (H/Tb/linked list), so it can't break the game's lookups — and pin
+// it at its designed spot (23 left, 14 up from its button).
+// Re-applied every 500 ms because the game re-asserts the original
+// order/positions when the monitor is toggled (a one-off console move
+// "shifts back BEHIND the boxes" after a couple of runs). Vent labels
+// (11-15) already draw on top of their vent buttons, so they're left
+// alone. v1.4: createObject/ensureForceTo (force to created on demand).
 // not pin — FNAF 4's pin (re-asserting position every 100 ms) froze the
 // AI, and Ralph's spec for FNAF 3 is: drag to a room, the animatronic
 // moves there AND its AI continues from the new room. The .mfa gives us
@@ -224,7 +243,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.4-2026-11-29',
+            ok: true, version: 'v1.5-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -283,6 +302,62 @@
         if (rec.A) rec.A.P = true;
         log('set position: ' + name + ' -> (' + x + ', ' + y + ') via .u/.o');
         return true;
+    }
+
+    // --- cam label fix (v1.5) ------------------------------------------------
+    // Room cam-number labels, [label name, button name]. The gibberish
+    // names are the real labels for those cams (proven live: each sits
+    // exactly 23 left / 14 up from its button, and its picture id is in
+    // the same sequence as the named labels, 83-92 for rooms 01-10).
+    var CAM_LABELS = [
+        ['CAM 01 text', '01'], ['cam 02 text', '02'], ['cam 03 text', '03'],
+        ['asdg', '04'], ['fdg', '05'], ['rteyer', '06'],
+        ['fdg 2', '07'], ['asdfg', '08'], ['fdgh', '09'],
+        ['cam 10 text', '10']
+    ];
+    // Which draw-list container actually holds this object? Sprites are
+    // added to their layer's Qa (Kt: this.wa.Qa.ge(this)); zl() can move
+    // one to Kb instead, and ka caches the current container. Check
+    // whichever list really contains the object — never guess.
+    function labelContainer(label) {
+        var cands = [];
+        if (label.ka) cands.push(label.ka);
+        if (label.wa) {
+            if (label.wa.Qa) cands.push(label.wa.Qa);
+            if (label.wa.Kb) cands.push(label.wa.Kb);
+        }
+        for (var i = 0; i < cands.length; i++) {
+            var c = cands[i];
+            if (c && c.children && c.children.indexOf(label) !== -1) return c;
+        }
+        return null;
+    }
+    // Draw every room cam label ABOVE its button and pin it at its
+    // designed spot (23 left, 14 up from the button). Safe: Nd only
+    // reorders the DRAW list (children array); it never touches the
+    // object registry (H/Tb/OI linked list). No-op when nothing needs
+    // moving, so it is cheap to run on the tracker tick.
+    function fixCamLabels() {
+        var map = liveObjects();
+        CAM_LABELS.forEach(function (pair) {
+            var label = map[pair[0]] && map[pair[0]][0];
+            if (!label) return;
+            var btn = map[pair[1]] && map[pair[1]][0];
+            if (btn && typeof btn.u === 'number' && typeof btn.o === 'number') {
+                var tx = btn.u - 23, ty = btn.o - 14;
+                if (label.u !== tx || label.o !== ty) {
+                    label.u = tx; label.o = ty;
+                    if (label.b) { label.b.L = true; label.b.Pa = true; }
+                }
+            }
+            var cont = labelContainer(label);
+            if (cont && typeof cont.Nd === 'function') {
+                var idx = cont.children.indexOf(label);
+                if (idx !== -1 && idx !== cont.children.length - 1) {
+                    cont.Nd(label, cont.children.length);
+                }
+            }
+        });
     }
 
     // Destination id -> `force to` value. Cam 01-10 are the room cams;
@@ -354,8 +429,12 @@
     // Tracker tick only (no pins — relocate goes through the game's own
     // force-teleport, so nothing needs re-asserting). Guarded so stubbed
     // harnesses without setInterval keep working.
+    // v1.5: the cam-label fix rides the same tick — the game re-asserts
+    // the original draw order/positions when the monitor is toggled, so
+    // fixCamLabels() re-applies (it no-ops when nothing needs moving).
     if (typeof window.setInterval === 'function') {
         window.setInterval(broadcastLocations, 500);
+        window.setInterval(fixCamLabels, 500);
     }
 
     // --- the move ------------------------------------------------------------
@@ -484,7 +563,8 @@
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
         createObject: createObject, findDescriptor: findDescriptor,
-        version: 'v1.4-2026-11-29'
+        fixCamLabels: fixCamLabels,
+        version: 'v1.5-2026-11-29'
     };
-    log('radar-bridge loaded (v1.4). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.5). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

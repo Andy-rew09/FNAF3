@@ -1,15 +1,18 @@
 // FNAF 3 radar hack — minimap overlay, written from scratch.
-// v2 (2026-11-29): MINIMAP — Ralph's call. Instead of a tile list +
-// a separate room list, the right side is now an actual mini map of
-// Fazbear's Fright: the office at the bottom, Cam 01-10 running up the
-// halls, Vent 11-15 in a side column. Each animatronic is an ICON on
-// the map, shown where the tracker says it is, and you FREELY DRAG an
-// icon onto any room to move it there (drop = nearest room, with
-// slop, so it always lands). Click fallback still works: click an
+// v3 (2026-11-29): ICON DOCK + CLICK-TO-VIEW. Ralph's screenshot
+// showed all 8 icons piled on the Office, stacked on top of each
+// other so only the top one was clickable. Fix: icons now park in a
+// ROSTER DOCK (a strip at the bottom of the map) when they have
+// nowhere to be — Springtrap goes on his tracked cam, active phantoms
+// go to the Office, idle ones sit in the dock, each fully clickable.
+// Also: clicking a cam room on the minimap now VIEWS that camera
+// in-game (bridge viewCam() writes the `load cam` counter — open the
+// monitor first, then click a cam). Dragging still moves: drag an
+// icon onto a room (drop = nearest room, with slop), or click an
 // icon to arm it, then click a room.
 // The panel is collapsible (the ◀ tab) — FNAF 3's own monitor buttons
 // (cam names, Play Audio, Seal Vent) live on the right side of the
-// screen, and the old wide panel covered them.
+// screen, and the panel can cover them.
 // On drop it sets window.__fnaf3RadarMove and fires a
 // 'fnaf3-radar-move' event. Live tracker: the bridge fires
 // 'fnaf3-radar-locations' every ~500 ms; icons glide to their
@@ -32,6 +35,8 @@
     'puppet': 'Phantom Puppet', 'bb': 'Phantom BB',
     'bonnie': 'Phantom Bonnie'
   };
+  var DOCK_INDEX = {};
+  ANIMATRONICS.forEach(function (a, i) { DOCK_INDEX[a.key] = i; });
   // Schematic map layout (top -> bottom). Fazbear's Fright is one long
   // hall chain; Cam 01 is the exit hall right by the office.
   var ROOMS = [
@@ -68,6 +73,20 @@
     return move;
   }
 
+  function viewCam(roomId) {
+    var m = /^(?:cam|vent)-(\d+)$/.exec(roomId || '');
+    if (!m) return false;
+    var n = parseInt(m[1], 10);
+    var bridge = window.__fnaf3RadarBridge;
+    if (bridge && typeof bridge.viewCam === 'function') {
+      bridge.viewCam(n);
+      var last = document.getElementById('fnaf3-radar-last');
+      if (last) last.textContent = 'Viewing Cam ' + (n < 10 ? '0' + n : n);
+      return true;
+    }
+    return false;
+  }
+
   function buildRadar() {
     var panel = document.getElementById('fnaf3-radar');
     if (panel) panel.remove();
@@ -76,12 +95,14 @@
     panel.innerHTML =
       '<div class="collapse" title="Hide radar">◀</div>' +
       '<h2>RADAR</h2>' +
-      '<div class="minimap"><div class="cams"></div><div class="vents"></div></div>' +
+      '<div class="minimap"><div class="cams"></div><div class="vents"></div>' +
+      '<div class="dock"><div class="dock-label">Roster — drag an icon onto a room · click a cam to view it</div></div></div>' +
       '<div id="fnaf3-radar-last">Drag an icon onto a room</div>';
     document.body.appendChild(panel);
     var mapEl = panel.querySelector('.minimap');
     var camsEl = panel.querySelector('.cams');
     var ventsEl = panel.querySelector('.vents');
+    var dockEl = panel.querySelector('.dock');
     var collapseBtn = panel.querySelector('.collapse');
     collapseBtn.addEventListener('click', function () {
       panel.classList.toggle('collapsed');
@@ -108,7 +129,8 @@
     });
 
     // Icons, one per animatronic. They live in the map layer, positioned
-    // over their tracked room; dragging moves them freely.
+    // over their tracked room (or their dock slot); dragging moves them
+    // freely.
     var icons = {};
     var dragIcon = null, dragKey = null, dragDX = 0, dragDY = 0, dragMoved = false;
     var armedKey = null;
@@ -123,9 +145,26 @@
         y: r.top - mr.top + r.height / 2
       };
     }
+    function dockSlot(key) {
+      var idx = DOCK_INDEX[key] || 0;
+      var mr = mapEl.getBoundingClientRect();
+      var dr = dockEl.getBoundingClientRect();
+      var col = idx % 4, row = Math.floor(idx / 4);
+      return {
+        x: dr.left - mr.left + 12 + col * 42,
+        y: dr.top - mr.top + 20 + row * 30
+      };
+    }
     function placeIcon(key, roomId) {
       var icon = icons[key];
       if (!icon) return;
+      if (roomId === 'dock') {
+        var s = dockSlot(key);
+        icon._room = 'dock';
+        icon.style.left = s.x + 'px';
+        icon.style.top = s.y + 'px';
+        return;
+      }
       var c = roomCenter(roomId);
       if (!c) return;
       // Stack icons in the same room side by side so they don't hide
@@ -198,7 +237,7 @@
         if (last) last.textContent = (DISPLAY[key] || key) + ' armed — click a room';
       } else if (key) {
         // Drag ended with no room under the pointer: snap back home.
-        placeIcon(key, icons[key]._room || 'office');
+        placeIcon(key, icons[key]._room || 'dock');
       }
     }
     function onCancel() {
@@ -209,7 +248,7 @@
       document.removeEventListener('pointermove', onMove, true);
       document.removeEventListener('pointerup', onUp, true);
       document.removeEventListener('pointercancel', onCancel, true);
-      if (key) placeIcon(key, icons[key]._room || 'office');
+      if (key) placeIcon(key, icons[key]._room || 'dock');
     }
 
     ANIMATRONICS.forEach(function (a) {
@@ -218,7 +257,7 @@
       ic.textContent = a.icon;
       ic.title = a.name;
       ic.dataset.animatronic = a.key;
-      ic._room = 'office';
+      ic._room = 'dock';
       ic.addEventListener('pointerdown', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -242,19 +281,22 @@
       icons[a.key] = ic;
     });
 
-    // Clicking a room drops an armed icon there.
+    // Clicking a room: armed icon -> move it there; no icon armed ->
+    // view that camera in-game.
     Object.keys(rooms).forEach(function (id) {
       rooms[id].addEventListener('click', function () {
         if (armedKey) {
           moveAnimatronic(armedKey, id);
           placeIcon(armedKey, id);
           clearArmed();
+        } else if (id !== 'office') {
+          viewCam(id);
         }
       });
     });
 
-    // Park all icons in the office until the tracker reports.
-    Object.keys(icons).forEach(function (k) { placeIcon(k, 'office'); });
+    // Park all icons in the dock until the tracker reports.
+    Object.keys(icons).forEach(function (k) { placeIcon(k, 'dock'); });
 
     // Live tracker: bridge fires 'fnaf3-radar-locations' every ~500 ms.
     // Move each icon to its tracked room (never while it's being dragged).
@@ -264,13 +306,14 @@
         if (dragKey === key) return;
         var info = locs[key];
         if (!info) return;
-        var roomId = null;
+        var roomId = 'dock';
         if (key === 'springtrap') {
           if (info.location && info.location.indexOf('cam-') === 0) roomId = info.location;
-          else if (info.location === 'unviewed') roomId = null; // stay put
+          else roomId = 'dock'; // unviewed: back to the dock, not the office
         } else {
           if (info.location === 'active') roomId = 'office';
-          else if (info.location === 'idle') roomId = null;
+          else if (info.location === 'idle') roomId = 'dock';
+          else roomId = 'dock'; // no object (Bonnie): dock
         }
         if (roomId) placeIcon(key, roomId);
         // Tooltip + status line show the tracker's label/detail.
@@ -297,6 +340,6 @@
 
   window.FNAF3Radar = {
     ANIMATRONICS: ANIMATRONICS, ROOMS: ROOMS, VENTS: VENTS,
-    moveAnimatronic: moveAnimatronic, buildRadar: buildRadar
+    moveAnimatronic: moveAnimatronic, viewCam: viewCam, buildRadar: buildRadar
   };
 })();

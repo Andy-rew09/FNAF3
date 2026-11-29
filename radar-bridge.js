@@ -24,11 +24,15 @@
 //   - Live objects: the current frame is `app.G` (app.G = new h(this)
 //     on frame load); its object list is `G.H` (array, nulls possible;
 //     `G.xb` = live count). Creation fills `H[m] = k`.
-//   - App: `new Runtime()` does NOT hold the app — `Sd(a,b)` does
-//     `ma.Pc = new id(a,c,b)` where `ma` is the Runtime instance, so
-//     the app is `__fnaf3Runtime.Pc`, the frame is `Pc.G`, names are
-//     at `Pc.Pc.qk(Cf).Pv` (see below). Fall back to rt itself so
-//     stubbed harnesses keep working.
+//   - App: `new Runtime()` does NOT hold the app — `Wd(a,b)` does
+//     `ma.Qc = new l(a,c,b)` where `ma` is the Runtime instance, so
+//     the app is `__fnaf3Runtime.Qc` (FNAF 4's equivalent is `Pc` —
+//     v1.0 used `rt.Pc` and that is why probe() failed with
+//     'no-frame' even in a night: on the Runtime, `Pc` is undefined;
+//     `Pc` is a property of the APP, the object controller, see
+//     below). The frame is `Qc.G`, names are at `Qc.Pc.qk(Cf).Pv`
+//     (see below). Fall back to rt itself so stubbed harnesses keep
+//     working.
 //   - Names: each live object carries `Cf` (its OI index, read from
 //     the file at creation: `this.Cf = a.s()`). The name is
 //     `app.Pc.qk(obj.Cf).Pv` — `app.Pc` is the object controller
@@ -138,12 +142,15 @@
     }
 
     function runtime() { return window.__fnaf3Runtime || null; }
-    // The app is NOT the Runtime instance — it is rt.Pc
-    // (Sd(): ma.Pc = new id(...), ma === the Runtime instance).
+    // The app is NOT the Runtime instance — it is rt.Qc
+    // (Wd(): ma.Qc = new l(...), ma === the Runtime instance).
+    // v1.0 used rt.Pc — wrong: Pc is the APP's object controller,
+    // not the Runtime's app holder. That is why probe() said
+    // 'no-frame' even on a running night.
     // The frame is app.G, names are app.Pc.qk(Cf).Pv.
     function app() {
         var rt = runtime();
-        return rt ? (rt.Pc || rt) : null;
+        return rt ? (rt.Qc || rt) : null;
     }
     function frame() {
         var a = app();
@@ -383,7 +390,7 @@
         liveObjects: liveObjects, getCounter: getCounter,
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
-        version: 'v1.0-2026-11-29'
+        version: 'v1.1-2026-11-29'
     };
-    log('radar-bridge loaded (v1.0). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.1). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

@@ -1,15 +1,18 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.11)
-// STATUS 2026-11-29: v1.11. OFFICE DETECTION: Ralph saw Springtrap
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.12)
+// STATUS 2026-11-29: v1.12. OFFICE DETECTION: Ralph saw Springtrap
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
 // sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
 // is shown (ta=true), Springtrap is AT THE OFFICE and the label goes
 // there. Otherwise `mon in` (1-15 = his real room; 0 = office), then
-// load cam, else unviewed. v1.11: live radar follows `mon in` (Night 2
-// proof: 0 at office, 8 on Cam 8; `turn` is NOT his room). v1.10:
-// office detection. v1.9: live radar follows `turn`. v1.8: Play Audio
-// recharge (PLAY_READY_AT = 5). v1.7: force Play Audio visible. v1.6:
-// big buttons + text via Aa.Nd. v1.5: cam labels via Aa.Nd.
+// load cam, else unviewed. v1.12: drag FORCE via `D` + `force move`
+// (Night 2 proof: D=5 + force move=1 sent him to Cam 5; `D` is his
+// destination, `force to` does not exist in the export). v1.11: live
+// radar follows `mon in` (Night 2 proof: 0 at office, 8 on Cam 8;
+// `turn` is NOT his room). v1.10: office detection. v1.9: live radar
+// follows `turn`. v1.8: Play Audio recharge (PLAY_READY_AT = 5). v1.7:
+// force Play Audio visible. v1.6: big buttons + text via Aa.Nd. v1.5:
+// cam labels via Aa.Nd.
 // v1.7 forced Play Audio visible on the camera map unconditionally,
 // so it stayed up while the audio was recharging (Ralph: "doesnt go
 // away once its recharging"). The game tracks the recharge with the
@@ -287,7 +290,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.11-2026-11-29',
+            ok: true, version: 'v1.12-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -485,7 +488,7 @@
         });
     }
 
-    // Destination id -> `force to` value. Cam 01-10 are the room cams;
+    // Destination id -> `D` value (Springtrap's destination cam). Cam 01-10 are the room cams;
     // vent cams 11-15 are PROVISIONAL (force-to domain unproven — the
     // live test decides whether vents take 11-15, 0-based, or are
     // unreachable this way). Office is provisional too: Cam 01 is the
@@ -511,7 +514,7 @@
     function getLocations() {
         var out = {};
         var map = liveObjects();
-        // Springtrap — LIVE RADAR (v1.11: `mon in` is his real room).
+        // Springtrap — LIVE RADAR (v1.12: `mon in` is his real room).
         // Night 2 proof (Ralph, 2026-11-29 ~18:20 EST): `mon in` = 0
         // while he was at the office window, and `mon in` = 8 while
         // he was visibly on Cam 8. `turn` stayed 0 in both — it is
@@ -681,19 +684,18 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            var okTo = setCounter('force to', target);
-            if (!okTo) {
-                // `force to` is not live yet (created on demand by the
-                // game) — create it, then set it. If creation fails,
-                // fire `force move` anyway: v1.3 aborted here, which
-                // is why the drag did nothing at all.
-                if (ensureForceTo()) okTo = setCounter('force to', target);
-                if (!okTo) log('warning: force to still not set — firing force move anyway');
-            }
+            // v1.12: FORCE via `D` + `force move`. `force to` does NOT
+            // exist in the export (not in frame descriptors or app OI
+            // list), so the .mfa force-teleport pair is dead in this
+            // port. Live proof (Night 2, Ralph): `D` is his destination
+            // — setting D=5 + `force move`=1 sent him to Cam 5. `D` is
+            // the destination value (cam number 1-15); `force move`=1
+            // triggers the move to it. This is the drag relocate.
+            var okD = setCounter('D', target);
             var okMove = setCounter('force move', 1);
-            log('relocate Springtrap -> ' + destination + ' (force to=' + target + '): ' +
-                (okMove ? 'force move fired' : 'FORCE MOVE FAILED'));
-            return okMove;
+            log('relocate Springtrap -> ' + destination + ' (D=' + target + '): ' +
+                (okD && okMove ? 'forced' : 'FAILED (D:' + okD + ' move:' + okMove + ')'));
+            return okD && okMove;
         }
         if (PHANTOMS[animatronic]) {
             var spec = PHANTOMS[animatronic];
@@ -724,7 +726,7 @@
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
         fixMonitorButtons: fixMonitorButtons,
-        version: 'v1.11-2026-11-29'
+        version: 'v1.12-2026-11-29'
     };
-    log('radar-bridge loaded (v1.11). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.12). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

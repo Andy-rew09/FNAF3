@@ -1,13 +1,13 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.9)
-// STATUS 2026-11-29: v1.9. LIVE RADAR: Springtrap's label now follows
-// `turn` (prime candidate for his REAL current cam) instead of `load
-// cam` (the cam the player is viewing). This is a live test of the
-// turn hypothesis — if the label follows him to the room he's actually
-// in, turn is his cam; if it's wrong, the detail line shows both turn
-// and view so they can be compared. Falls back to `load cam` when turn
-// is out of range (0, >15, missing). v1.8: Play Audio recharge
-// (PLAY_READY_AT = 5). v1.7: force Play Audio visible (ta=false port
-// bug). v1.6: big buttons + text via Aa.Nd. v1.5: cam labels via Aa.Nd.
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.10)
+// STATUS 2026-11-29: v1.10. OFFICE DETECTION: Ralph saw Springtrap
+// outside the office window while the tracker said "unviewed" (turn 0,
+// load cam 0) — the tracker had no office state. Now the office
+// sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
+// is shown (ta=true), Springtrap is AT THE OFFICE and the label goes
+// there. Otherwise turn (1-15) then load cam, else unviewed. v1.9:
+// live radar follows `turn`. v1.8: Play Audio recharge (PLAY_READY_AT
+// = 5). v1.7: force Play Audio visible. v1.6: big buttons + text via
+// Aa.Nd. v1.5: cam labels via Aa.Nd.
 // v1.7 forced Play Audio visible on the camera map unconditionally,
 // so it stayed up while the audio was recharging (Ralph: "doesnt go
 // away once its recharging"). The game tracks the recharge with the
@@ -285,7 +285,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.9-2026-11-29',
+            ok: true, version: 'v1.10-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -509,13 +509,17 @@
     function getLocations() {
         var out = {};
         var map = liveObjects();
-        // Springtrap — LIVE RADAR (v1.9): his label now follows `turn`,
-        // the prime candidate for his REAL current cam, instead of
-        // `load cam` (the cam the player is viewing). This is a live
-        // test of the turn hypothesis: if the label follows him to the
-        // room he's actually in, turn is his cam. If turn is out of
-        // range (0, >15, or missing) we fall back to `load cam`. The
-        // detail shows both so the two can be compared live.
+        // Springtrap — LIVE RADAR (v1.9 turn test + v1.10 office fix).
+        // Ralph saw him OUTSIDE THE OFFICE WINDOW while the tracker
+        // said "unviewed" (turn 0, load cam 0) — the tracker had no
+        // office state at all. Fix: check the office-approach sprites
+        // FIRST. If `inwindow` (his office-window sprite) or any
+        // attack/nearby sprite is shown (ta=true), he is AT THE OFFICE
+        // right now — the most important place to know — regardless of
+        // what turn/load cam say. Otherwise fall back to turn (1-15 =
+        // his cam, if the hypothesis holds), then to load cam (viewed
+        // cam), else unviewed. The detail shows turn + view so the
+        // turn hypothesis can still be compared live.
         var loadCam = map['load cam'] && map['load cam'][0];
         var lc = (loadCam && typeof loadCam.oa === 'number') ? loadCam.oa : null;
         var ai = map['AI'] && map['AI'][0];
@@ -527,14 +531,27 @@
         if (mc && typeof mc.oa === 'number') detail.push('move ' + mc.oa);
         if (tv !== null) detail.push('turn ' + tv);
         if (lc !== null) detail.push('view ' + lc);
+        var atOffice = false;
+        ['inwindow', 'attack stage 1', 'attack stage 2', 'attack stage 3', 'attack stage 4', 'GOT YOU', 'GOT YOU 2', 'nearby', 'nearby 2'].forEach(function (name) {
+            var o = map[name] && map[name][0];
+            if (o && o.ta) atOffice = true;
+        });
         var cam = null;
-        if (tv !== null && tv >= 1 && tv <= 15) cam = tv;
-        else if (lc !== null && lc >= 1 && lc <= 15) cam = lc;
-        out.springtrap = {
-            location: cam ? ('cam-' + (cam < 10 ? '0' + cam : cam)) : 'unviewed',
-            label: cam ? ('Cam ' + (cam < 10 ? '0' + cam : cam)) : TRACK_LABELS.unviewed,
-            detail: detail.length ? detail.join(' · ') : null
-        };
+        if (atOffice) {
+            out.springtrap = {
+                location: 'office',
+                label: 'Office — at the window!',
+                detail: detail.length ? detail.join(' · ') : null
+            };
+        } else {
+            if (tv !== null && tv >= 1 && tv <= 15) cam = tv;
+            else if (lc !== null && lc >= 1 && lc <= 15) cam = lc;
+            out.springtrap = {
+                location: cam ? ('cam-' + (cam < 10 ? '0' + cam : cam)) : 'unviewed',
+                label: cam ? ('Cam ' + (cam < 10 ? '0' + cam : cam)) : TRACK_LABELS.unviewed,
+                detail: detail.length ? detail.join(' · ') : null
+            };
+        }
         // Phantoms.
         Object.keys(PHANTOMS).forEach(function (key) {
             var spec = PHANTOMS[key];
@@ -700,7 +717,7 @@
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
         fixMonitorButtons: fixMonitorButtons,
-        version: 'v1.9-2026-11-29'
+        version: 'v1.10-2026-11-29'
     };
-    log('radar-bridge loaded (v1.9). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.10). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

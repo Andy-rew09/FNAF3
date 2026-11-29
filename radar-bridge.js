@@ -1,0 +1,389 @@
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.0)
+// STATUS 2026-11-29: v1.0. First FNAF 3 bridge. The design is RELOCATE,
+// not pin — FNAF 4's pin (re-asserting position every 100 ms) froze the
+// AI, and Ralph's spec for FNAF 3 is: drag to a room, the animatronic
+// moves there AND its AI continues from the new room. The .mfa gives us
+// the game's own mechanism for that (see HOOK3.md):
+//   - `force to` (Counter) + `force move` (Counter): the game's own
+//     parameterized force-teleport. Set `force to` = N (cam number),
+//     `force move` = 1, and the game's own events move Springtrap to
+//     cam N through the same path its 1-4 AI roll uses — so the AI
+//     continues from the new room. No position pin needed.
+//   - Phantoms: each has a `forced X` Counter (forced Golden Freddy /
+//     forced chica / forced Mangle / forced Marionette / forced BB).
+//     Set it = 1 to force-spawn that phantom (the game force-spawns
+//     Mangle/Chica/Puppet at 5 AM through these same flags).
+//   - Phantom Bonnie has NO night-frame object/counter/flag (like
+//     Nightmare Freddy in FNAF 4) — his tile is a no-op until a live
+//     probe finds his trigger.
+//
+// FIELD PATHS — verified by static analysis of THIS port's own
+// src/Runtime.js (325,125 B, Clickteam Fusion HTML5 Exporter
+// Build 291.2), same exporter family as FNAF 4 but a different
+// minified build, so the short names differ. Proof points:
+//   - Live objects: the current frame is `app.G` (app.G = new h(this)
+//     on frame load); its object list is `G.H` (array, nulls possible;
+//     `G.xb` = live count). Creation fills `H[m] = k`.
+//   - App: `new Runtime()` does NOT hold the app — `Sd(a,b)` does
+//     `ma.Pc = new id(a,c,b)` where `ma` is the Runtime instance, so
+//     the app is `__fnaf3Runtime.Pc`, the frame is `Pc.G`, names are
+//     at `Pc.Pc.qk(Cf).Pv` (see below). Fall back to rt itself so
+//     stubbed harnesses keep working.
+//   - Names: each live object carries `Cf` (its OI index, read from
+//     the file at creation: `this.Cf = a.s()`). The name is
+//     `app.Pc.qk(obj.Cf).Pv` — `app.Pc` is the object controller
+//     (FNAF 4's `app.Oc`), `qk` is its index->definition lookup
+//     (FNAF 4's `nk`), and `Pv` is the editor name string, set from
+//     chunk 17477 (`this.wc[b].Pv = a.Mb()`, FNAF 4's `Qv`/`Lb()`).
+//   - Position: `obj.u` = X, `obj.o` = Y (expression evaluators
+//     `Vc` reads `b.u`, `Uc` reads `b.o`). Dirty flags `obj.b.L` /
+//     `obj.b.Pa`; moved-flag `obj.A.P` (64 hits, same as FNAF 4).
+//   - Alterable values: `obj.S` holds them; values live in
+//     `obj.S.Ta[N]` (FNAF 4's `S.Sa`; evaluators `Jc`/`Ec` read
+//     `b.S.Ta` / `b.S.Cq(slot)`, strings `b.S.gA(slot)`).
+//     v1 does not write AVs — the relocate path is counters only.
+//   - Counters (`force to`, `force move`, `forced X`, `AI`, ...):
+//     value is `obj.oa` (FNAF 4's `pa`). Proven by the counter
+//     expression (`Tc` evaluates `b.oa`) and the save/load code
+//     (`a.oa = f.value, a.nb = f.nb, a.Lc = f.Lc`). Min `obj.nb`,
+//     max `obj.Lc` (FNAF 4's `Kc`). The game's own setter also calls
+//     `fb()` on change — setCounter() calls it when present, so the
+//     write is byte-equivalent to the game's own Set-Counter action.
+// What is STILL untested (needs a live play-test): that `G.H` holds
+// these names on the night frame, the value domain of `force to`
+// (cam 1-10? 1-15 with vents? 0-based?), whether `force move` is
+// consumed/cleared by the game, and which counter (if any) holds
+// Springtrap's current cam (`turn` is the prime candidate). Run
+// `__fnaf3RadarBridge.probe()` in the console on a night and paste
+// the report. Then drag Springtrap to a cam.
+//
+// Setup (index.html): the Runtime instance must be kept:
+//   window.__fnaf3Runtime = new Runtime("MMFCanvas", runtimecanvas);
+// and this file loaded after Runtime.js. radar.js fires the
+// `fnaf3-radar-move` CustomEvent on drop; this file listens for it.
+//
+// Play-test: open the port, reach a night, open the console and run:
+//   __fnaf3RadarBridge.probe()
+// Paste the report back. Then drag Springtrap to Cam 05.
+(function () {
+    'use strict';
+
+    // Springtrap's AI counters (all Counter, type 7 — HOOK3.md).
+    var COUNTERS = {
+        'force move': 'force move', 'force to': 'force to',
+        'AI': 'AI', 'move counter': 'move counter',
+        'total turns': 'total turns', 'action selected': 'action selected',
+        'aggresive?': 'aggresive?', 'turn': 'turn',
+        'load cam': 'load cam', 'viewing': 'viewing',
+        'hour': 'hour', 'night number': 'night number',
+        'mon in': 'mon in', 'you in': 'you in',
+        'scare cooldown': 'scare cooldown', 'hallucinating': 'hallucinating',
+        'viewing little cam': 'viewing little cam',
+        'viewing a screen': 'viewing a screen',
+        // Phantom state counters.
+        'golden freddy': 'golden freddy', 'chica': 'chica',
+        'mangle': 'mangle', 'puppet': 'puppet', 'BB': 'BB',
+        // Phantom force-spawn flags.
+        'forced Golden Freddy': 'forced Golden Freddy',
+        'forced chica': 'forced chica',
+        'forced Mangle': 'forced Mangle',
+        'forced Marionette': 'forced Marionette',
+        'forced BB': 'forced BB'
+    };
+
+    // Sprites worth probing (positions / office state).
+    var SPRITES = [
+        'inwindow', 'camera screen', 'monitor', 'map',
+        'attack stage 1', 'attack stage 2', 'attack stage 3', 'attack stage 4',
+        'GOT YOU', 'GOT YOU 2', 'nearby', 'nearby 2',
+        '00 anchor', '00 anchor 2', '00 anchor 4', '00 anchor 5',
+        'lure', 'hide', 'fwalk', 'run past',
+        'phantom head', 'shadow freddy', 'chica 2', 'foxy', 'fscare',
+        'mangle 2', 'puppet double', 'BB scare', 'BBpeek', 'bb double'
+    ];
+
+    // Phantom short key -> { state counter, force-spawn flag }.
+    // Dragging a phantom tile anywhere force-spawns it (phantoms appear
+    // in the office, not on cams). Phantom Bonnie: no object at all.
+    var PHANTOMS = {
+        freddy:  { state: 'golden freddy', flag: 'forced Golden Freddy' },
+        chica:   { state: 'chica', flag: 'forced chica' },
+        foxy:    { state: null, flag: null },   // sprite only, no counter/flag
+        mangle:  { state: 'mangle', flag: 'forced Mangle' },
+        puppet:  { state: 'puppet', flag: 'forced Marionette' },
+        bb:      { state: 'BB', flag: 'forced BB' },
+        bonnie:  { state: null, flag: null }    // no night-frame presence
+    };
+
+    // radar.js fires drops with display names ('Springtrap',
+    // 'Phantom Freddy', ...); the bridge uses short keys.
+    var NAME_ALIASES = {
+        'springtrap': 'springtrap',
+        'phantom freddy': 'freddy', 'phantom chica': 'chica',
+        'phantom foxy': 'foxy', 'phantom mangle': 'mangle',
+        'phantom puppet': 'puppet', 'phantom bb': 'bb',
+        'phantom balloon boy': 'bb', 'phantom bonnie': 'bonnie',
+        'freddy': 'freddy', 'chica': 'chica', 'foxy': 'foxy',
+        'mangle': 'mangle', 'puppet': 'puppet', 'bb': 'bb',
+        'bonnie': 'bonnie'
+    };
+    function normalizeName(name) {
+        var n = (name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        return NAME_ALIASES[n] || n;
+    }
+
+    function log() {
+        var args = ['[radar-bridge]'].concat(Array.prototype.slice.call(arguments));
+        if (window.console && console.log) console.log.apply(console, args);
+    }
+
+    function runtime() { return window.__fnaf3Runtime || null; }
+    // The app is NOT the Runtime instance — it is rt.Pc
+    // (Sd(): ma.Pc = new id(...), ma === the Runtime instance).
+    // The frame is app.G, names are app.Pc.qk(Cf).Pv.
+    function app() {
+        var rt = runtime();
+        return rt ? (rt.Pc || rt) : null;
+    }
+    function frame() {
+        var a = app();
+        return a && a.G ? a.G : null;
+    }
+
+    // Editor name of a live object: app.Pc.qk(obj.Cf).Pv (see header).
+    // Falls back to null (never throws) — probe() then dumps raw Cf
+    // values so the .mfa OI inventory can map them instead.
+    function objectName(rt, obj) {
+        try {
+            var a = app();
+            if (!a || !a.Pc || typeof a.Pc.qk !== 'function') return null;
+            if (typeof obj.Cf !== 'number') return null;
+            var def = a.Pc.qk(obj.Cf);
+            return def && typeof def.Pv === 'string' ? def.Pv : null;
+        } catch (e) { return null; }
+    }
+
+    function liveObjects() {
+        var rt = runtime(), fr = frame();
+        var map = {};
+        if (!fr || !fr.H) return map;
+        for (var i = 0; i < fr.H.length; i++) {
+            var o = fr.H[i];
+            if (!o) continue;
+            var name = objectName(rt, o);
+            if (name) (map[name] = map[name] || []).push(o);
+        }
+        return map;
+    }
+
+    function liveRecord(name) {
+        var map = liveObjects();
+        var list = map[name];
+        if (!list || !list.length) { log('not found in current frame: ' + name); return null; }
+        if (list.length > 1) log('note: ' + list.length + ' live objects named ' + name + ' — using the first');
+        return list[0];
+    }
+
+    // --- probe ---------------------------------------------------------------
+    function probe() {
+        var rt = runtime();
+        if (!rt) {
+            log('PROBE FAILED: window.__fnaf3Runtime is not set. ' +
+                'index.html must store the instance (see header comment).');
+            return { ok: false, reason: 'no-runtime' };
+        }
+        var fr = frame();
+        if (!fr || !fr.H) {
+            log('PROBE FAILED: no current frame (app.G.H missing). ' +
+                'Start a night first, then run probe() again.');
+            return { ok: false, reason: 'no-frame' };
+        }
+        var names = Object.keys(COUNTERS).concat(SPRITES);
+        var map = liveObjects();
+        var report = {
+            ok: true, version: 'v1.0-2026-11-29',
+            frameObjects: fr.H.length, liveCount: fr.xb,
+            found: {}, missing: []
+        };
+        names.forEach(function (name) {
+            var list = map[name];
+            if (!list || !list.length) { report.missing.push(name); return; }
+            var o = list[0];
+            var info = {
+                count: list.length, Cf: o.Cf, type: o.Ca,
+                x: o.u, y: o.o,
+                hasAV: !!(o.S && o.S.Ta),
+                avLength: o.S && o.S.Ta ? o.S.Ta.length : null,
+                counter: typeof o.oa === 'number' ? { oa: o.oa, min: o.nb, max: o.Lc } : null,
+                hasMovement: !!o.b
+            };
+            report.found[name] = info;
+        });
+        log('PROBE REPORT (copy this): ' + JSON.stringify(report, null, 1));
+        return report;
+    }
+
+    // --- live writes ---------------------------------------------------------
+    // A "counter" object's value is its .oa field (see header). Direct
+    // write mirrors the game's own save/load restore; calling fb() (when
+    // present) mirrors the game's own setter, which fires fb() on change.
+    function setCounter(name, value) {
+        var rec = liveRecord(name);
+        if (!rec) return false;
+        if (typeof rec.oa !== 'number') {
+            log('no .oa counter field on ' + name);
+            return false;
+        }
+        rec.oa = value;
+        if (rec.b) { rec.b.L = true; }
+        try { if (typeof rec.fb === 'function') rec.fb(); } catch (e) { /* best-effort */ }
+        log('set counter: ' + name + ' .oa = ' + value +
+            (typeof rec.Lc === 'number' ? ' (min ' + rec.nb + ', max ' + rec.Lc + ')' : ''));
+        return true;
+    }
+
+    function getCounter(name) {
+        var rec = liveRecord(name);
+        if (!rec || typeof rec.oa !== 'number') return null;
+        return rec.oa;
+    }
+
+    function setPosition(name, x, y) {
+        var rec = liveRecord(name);
+        if (!rec) return false;
+        if (typeof rec.u !== 'number' || typeof rec.o !== 'number') {
+            log('position fields not numeric .u/.o on ' + name);
+            return false;
+        }
+        rec.u = x; rec.o = y;
+        if (rec.b) { rec.b.L = true; rec.b.Pa = true; }
+        if (rec.A) rec.A.P = true;
+        log('set position: ' + name + ' -> (' + x + ', ' + y + ') via .u/.o');
+        return true;
+    }
+
+    // Destination id -> `force to` value. Cam 01-10 are the room cams;
+    // vent cams 11-15 are PROVISIONAL (force-to domain unproven — the
+    // live test decides whether vents take 11-15, 0-based, or are
+    // unreachable this way). Office is provisional too: Cam 01 is the
+    // hall right by the office, so force-to-1 is the closest the game
+    // gets to "send him to the office" until the probe says otherwise.
+    function forceToValue(destination) {
+        var m = /^cam-(\d+)$/.exec(destination || '');
+        if (m) return parseInt(m[1], 10);
+        m = /^vent-(\d+)$/.exec(destination || '');
+        if (m) return parseInt(m[1], 10);
+        if (destination === 'office') return 1;
+        return null;
+    }
+
+    // --- live tracker --------------------------------------------------------
+    // Springtrap's exact cam while unviewed is the open question (the
+    // `turn` counter is the prime candidate — the probe decides). What
+    // v1 CAN show honestly: the cam being viewed (`load cam`), his AI
+    // counters, and each phantom's state counter. Phantom Bonnie: no
+    // object, so "no object" until his trigger is found live.
+    var TRACK_LABELS = { unviewed: 'Unviewed', noobject: 'No object' };
+
+    function getLocations() {
+        var out = {};
+        var map = liveObjects();
+        // Springtrap.
+        var loadCam = map['load cam'] && map['load cam'][0];
+        var lc = (loadCam && typeof loadCam.oa === 'number') ? loadCam.oa : null;
+        var ai = map['AI'] && map['AI'][0];
+        var mc = map['move counter'] && map['move counter'][0];
+        var turn = map['turn'] && map['turn'][0];
+        var detail = [];
+        if (ai && typeof ai.oa === 'number') detail.push('AI ' + ai.oa);
+        if (mc && typeof mc.oa === 'number') detail.push('move ' + mc.oa);
+        if (turn && typeof turn.oa === 'number') detail.push('turn ' + turn.oa);
+        out.springtrap = {
+            location: (lc && lc >= 1 && lc <= 15) ? ('cam-' + (lc < 10 ? '0' + lc : lc)) : 'unviewed',
+            label: (lc && lc >= 1 && lc <= 15) ? ('Cam ' + (lc < 10 ? '0' + lc : lc)) : TRACK_LABELS.unviewed,
+            detail: detail.length ? detail.join(' · ') : null
+        };
+        // Phantoms.
+        Object.keys(PHANTOMS).forEach(function (key) {
+            var spec = PHANTOMS[key];
+            if (!spec.state) {
+                out[key] = { location: 'noobject', label: TRACK_LABELS.noobject, detail: null };
+                return;
+            }
+            var c = map[spec.state] && map[spec.state][0];
+            var val = (c && typeof c.oa === 'number') ? c.oa : null;
+            out[key] = {
+                location: val ? 'active' : 'idle',
+                label: val ? ('Active (' + val + ')') : 'Idle',
+                detail: null
+            };
+        });
+        return out;
+    }
+
+    function broadcastLocations() {
+        if (typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+        try {
+            window.dispatchEvent(new CustomEvent('fnaf3-radar-locations', { detail: getLocations() }));
+        } catch (e) { /* tracker is best-effort */ }
+    }
+
+    // Tracker tick only (no pins — relocate goes through the game's own
+    // force-teleport, so nothing needs re-asserting). Guarded so stubbed
+    // harnesses without setInterval keep working.
+    if (typeof window.setInterval === 'function') {
+        window.setInterval(broadcastLocations, 500);
+    }
+
+    // --- the move ------------------------------------------------------------
+    // springtrap: set `force to` = cam, then `force move` = 1. The
+    // game's own events do the move, so his AI continues from the new
+    // room — RELOCATE, not pin.
+    // phantom: set its `forced X` flag = 1 (force-spawn). Destination
+    // is ignored — phantoms appear in the office, not on cams.
+    function move(animatronic, destination) {
+        animatronic = normalizeName(animatronic);
+        destination = (destination || '').toLowerCase();
+        log('move request: ' + animatronic + ' -> ' + destination);
+        if (!runtime()) { log('move aborted: no runtime instance'); return false; }
+        if (!frame()) { log('move aborted: no current frame — start a night first'); return false; }
+        if (animatronic === 'springtrap') {
+            var target = forceToValue(destination);
+            if (target === null) { log('unknown destination: ' + destination); return false; }
+            var okTo = setCounter('force to', target);
+            if (!okTo) { log('move aborted: force to not set (force move NOT fired)'); return false; }
+            var okMove = setCounter('force move', 1);
+            log('relocate Springtrap -> ' + destination + ' (force to=' + target + '): ' +
+                (okMove ? 'force move fired' : 'FORCE MOVE FAILED'));
+            return okMove;
+        }
+        if (PHANTOMS[animatronic]) {
+            var spec = PHANTOMS[animatronic];
+            if (!spec.flag) {
+                log('move no-op: ' + animatronic + ' has no force-spawn flag on the night frame');
+                return false;
+            }
+            var ok = setCounter(spec.flag, 1);
+            log('force-spawn ' + animatronic + ': ' + (ok ? 'flag set' : 'FLAG FAILED'));
+            return ok;
+        }
+        log('move no-op: unknown animatronic ' + animatronic);
+        return false;
+    }
+
+    // --- wire to the radar overlay -------------------------------------------
+    function onRadarMove(ev) {
+        var d = (ev && ev.detail) || window.__fnaf3RadarMove || {};
+        if (d.animatronic && d.location) move(d.animatronic, d.location);
+    }
+    window.addEventListener('fnaf3-radar-move', onRadarMove);
+
+    window.__fnaf3RadarBridge = {
+        probe: probe, move: move, liveRecord: liveRecord,
+        liveObjects: liveObjects, getCounter: getCounter,
+        setPosition: setPosition, setCounter: setCounter,
+        getLocations: getLocations, broadcastLocations: broadcastLocations,
+        version: 'v1.0-2026-11-29'
+    };
+    log('radar-bridge loaded (v1.0). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+})();

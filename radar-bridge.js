@@ -1,5 +1,17 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.5)
-// STATUS 2026-11-29: v1.5. Adds the cam-label fix (fixCamLabels):
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.6)
+// STATUS 2026-11-29: v1.6. Extends the v1.5 cam-label fix to the two
+// big monitor buttons — Play Audio ("play noise") and the vent-map
+// toggle ("vent cam button"). Same disease as the cam labels: their
+// text labels (play text / toggle text) sit left of big solid buttons
+// (img 426, 116x69) and are drawn UNDER them, so the text doesn't
+// show / looks shifted; the vent toggle itself wasn't showing either.
+// Fix is the same: bring the buttons AND their text to the front of
+// their draw-list container (runtime's own Aa.Nd) and pin the text at
+// its designed offset from its button. Seal Vent text is included
+// proactively (game hides it by state until a vent cam is viewed —
+// when it does show, it will now be on top). Re-applied every 500 ms.
+// v1.5: cam labels via Aa.Nd + pin (button -23, -14). v1.4:
+// createObject/ensureForceTo (force to created on demand).
 // the room cam-number labels (CAM 01 text, cam 02 text, ... and the
 // gibberish-named ones asdg/fdg/rteyer/fdg 2/asdfg/fdhg/dfgh/sdh/fdhg
 // — those ARE the labels for cams 04-09, 11, 14, 15, positioned
@@ -243,7 +255,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.5-2026-11-29',
+            ok: true, version: 'v1.6-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -315,6 +327,23 @@
         ['fdg 2', '07'], ['asdfg', '08'], ['fdgh', '09'],
         ['cam 10 text', '10']
     ];
+    // The two big monitor buttons (v1.6): Play Audio ("play noise")
+    // and the vent-map toggle ("vent cam button"). Their text labels
+    // sit left of the big solid buttons (img 426, 116x69) and are
+    // drawn under them, same as the cam labels. [text, button, dx, dy]
+    // from the live positions (play text 1461,555 vs button 1507,578;
+    // toggle text 1458,635 vs button 1508,659; seal vent text 1812,815
+    // vs button 1860,838). Seal Vent is ta=false by game state until
+    // a vent cam is viewed — included so it is on top when it shows.
+    var UI_TEXT = [
+        ['play text', 'play button', -46, -23],
+        ['toggle text', 'toggle button', -50, -24],
+        ['seal vent text', 'seal vent button', -48, -23]
+    ];
+    // The big buttons themselves: bring to front too (no position pin
+    // — their spots belong to the game). Processed BEFORE their text
+    // so the text ends up on top of the button.
+    var UI_BUTTONS = ['play button', 'toggle button', 'seal vent button'];
     // Which draw-list container actually holds this object? Sprites are
     // added to their layer's Qa (Kt: this.wa.Qa.ge(this)); zl() can move
     // one to Kb instead, and ka caches the current container. Check
@@ -337,6 +366,16 @@
     // reorders the DRAW list (children array); it never touches the
     // object registry (H/Tb/OI linked list). No-op when nothing needs
     // moving, so it is cheap to run on the tracker tick.
+    // v1.6: also covers the two big buttons + their text (see UI_TEXT /
+    // UI_BUTTONS above) — buttons first so their text ends up on top.
+    function bringToFront(obj) {
+        var cont = labelContainer(obj);
+        if (!cont || typeof cont.Nd !== 'function') return;
+        var idx = cont.children.indexOf(obj);
+        if (idx !== -1 && idx !== cont.children.length - 1) {
+            cont.Nd(obj, cont.children.length);
+        }
+    }
     function fixCamLabels() {
         var map = liveObjects();
         CAM_LABELS.forEach(function (pair) {
@@ -350,13 +389,24 @@
                     if (label.b) { label.b.L = true; label.b.Pa = true; }
                 }
             }
-            var cont = labelContainer(label);
-            if (cont && typeof cont.Nd === 'function') {
-                var idx = cont.children.indexOf(label);
-                if (idx !== -1 && idx !== cont.children.length - 1) {
-                    cont.Nd(label, cont.children.length);
+            bringToFront(label);
+        });
+        UI_BUTTONS.forEach(function (name) {
+            var b = map[name] && map[name][0];
+            if (b) bringToFront(b);
+        });
+        UI_TEXT.forEach(function (spec) {
+            var label = map[spec[0]] && map[spec[0]][0];
+            if (!label) return;
+            var btn = map[spec[1]] && map[spec[1]][0];
+            if (btn && typeof btn.u === 'number' && typeof btn.o === 'number') {
+                var tx = btn.u + spec[2], ty = btn.o + spec[3];
+                if (label.u !== tx || label.o !== ty) {
+                    label.u = tx; label.o = ty;
+                    if (label.b) { label.b.L = true; label.b.Pa = true; }
                 }
             }
+            bringToFront(label);
         });
     }
 
@@ -564,7 +614,7 @@
         getLocations: getLocations, broadcastLocations: broadcastLocations,
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
-        version: 'v1.5-2026-11-29'
+        version: 'v1.6-2026-11-29'
     };
-    log('radar-bridge loaded (v1.5). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.6). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

@@ -1,0 +1,35 @@
+/* FNAF 3 radar — right-side panel, always visible */
+#fnaf3-radar {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 190px;
+  z-index: 9999; pointer-events: auto;
+  background: rgba(0,0,0,0.82); color: #fff;
+  font-family: monospace, sans-serif; font-size: 13px;
+  padding: 10px 8px; box-sizing: border-box;
+  border-left: 2px solid #a00; overflow-y: auto;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+#fnaf3-radar h2 { margin: 0 0 8px; font-size: 16px; letter-spacing: 3px; color: #f33; text-align: center; }
+#fnaf3-radar .tiles { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+#fnaf3-radar .tile {
+  background: #222; border: 1px solid #666; border-radius: 4px;
+  padding: 7px 6px; text-align: center; cursor: grab; touch-action: none;
+}
+#fnaf3-radar .tile:active { cursor: grabbing; background: #500; border-color: #f33; }
+#fnaf3-radar .tile.armed { background: #500; border-color: #fa0; }
+#fnaf3-radar .tile .name { font-size: 13px; }
+#fnaf3-radar .tile .loc { font-size: 11px; color: #fa0; margin-top: 2px; min-height: 13px; }
+/* Seamless drag: spots are full-width rows, tall, easy to land on —
+   FNAF 4's small 2-column spots were the "no hitting" problem. */
+#fnaf3-radar .map { display: flex; flex-direction: column; gap: 5px; }
+#fnaf3-radar .spot {
+  background: #111; border: 1px dashed #888; border-radius: 4px;
+  padding: 12px 4px; text-align: center; font-size: 12px; min-height: 40px;
+  box-sizing: border-box; cursor: pointer;
+}
+#fnaf3-radar .spot.over { background: #500; border: 1px solid #f33; color: #fff; }
+#fnaf3-radar-last { margin-top: 10px; font-size: 11px; color: #ccc; text-align: center; }
+#fnaf3-radar .ghost {
+  position: fixed; z-index: 10000; pointer-events: none;
+  background: #500; border: 1px solid #f33; color: #fff;
+  padding: 7px 10px; border-radius: 4px; font-family: monospace; font-size: 13px;
+}

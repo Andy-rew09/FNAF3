@@ -180,3 +180,29 @@
   text-align: center;
   min-height: 14px;
 }
+
+/* v4.3 controls: Reboot Systems button + Infinite lures toggle. */
+#fnaf3-radar .radar-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 12px;
+}
+#fnaf3-radar .radar-controls button {
+  cursor: pointer;
+  padding: 4px 10px;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #222;
+  color: #eee;
+}
+#fnaf3-radar .radar-controls button:hover { background: #444; }
+#fnaf3-radar .radar-controls label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ddd;
+}
+#fnaf3-radar.collapsed .radar-controls { display: none; }

@@ -1,11 +1,11 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.15)
-// STATUS 2026-11-29: v1.15. OFFICE DETECTION: Ralph saw Springtrap
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.16)
+// STATUS 2026-11-29: v1.16. OFFICE DETECTION: Ralph saw Springtrap
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
 // sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
 // is shown (ta=true), Springtrap is AT THE OFFICE and the label goes
 // there. Otherwise `mon in` (1-15 = his real room; 0 = office), then
-// load cam, else unviewed. v1.15: TRACK-ONLY (drag just views the cam; no lure/force). v1.14: drag FORCE via `D` + `force move`
+// load cam, else unviewed. v1.16: INFINITE LURES PIN=5 (99 overflowed). v1.15: TRACK-ONLY (drag just views the cam; no lure/force). v1.14: drag FORCE via `D` + `force move`
 // (Night 2 proof: D=5 + force move=1 sent him to Cam 5; `D` is his
 // destination, `force to` does not exist in the export). v1.11: live
 // radar follows `mon in` (Night 2 proof: 0 at office, 8 on Cam 8;
@@ -723,8 +723,14 @@
     function tickInfiniteLures() {
         if (!infiniteLures) return;
         var pc = liveRecord('play counter');
-        if (pc && typeof pc.oa === 'number' && pc.oa < 5) {
-            setCounter('play counter', 99);
+        // v1.16 fix: pin to the ready threshold (5), NOT 99.
+        // 99 overflowed the counter (its max is far lower) and
+        // the game treated it as still recharging — the button
+        // showed but the recharge dots stayed and clicking it did
+        // nothing. 5 is exactly ready and in-range. Pin it every
+        // tick (not just when < 5) so a stuck 99 is also corrected.
+        if (pc && typeof pc.oa === 'number' && pc.oa !== 5) {
+            setCounter('play counter', 5);
         }
     }
     function move(animatronic, destination) {
@@ -736,7 +742,7 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            // v1.15: TRACK-ONLY. Ralph: "just make it track him" — the
+            // v1.16: INFINITE LURES PIN=5 (99 overflowed). v1.15: TRACK-ONLY. Ralph: "just make it track him" — the
             // drag-to-lure (v1.14) was a hack that only worked a small
             // % of the time and he wants a real force, which does NOT
             // exist in this game (deep .mfa decode: `force to`/`force
@@ -780,7 +786,7 @@
         fixMonitorButtons: fixMonitorButtons,
         rebootSystems: rebootSystems,
         setInfiniteLures: setInfiniteLures,
-        version: 'v1.15-2026-11-29'
+        version: 'v1.16-2026-11-29'
     };
-    log('radar-bridge loaded (v1.15). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.16). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

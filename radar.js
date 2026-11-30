@@ -1,5 +1,5 @@
 // FNAF 3 radar hack — FNAF 2-style minimap overlay, written from scratch.
-// v4.2 (2026-11-29): SPRINGTRAP ALWAYS FOLLOWS TRACKER. Ralph: phantoms (Mangle,
+// v4.3 (2026-11-29): TRACK-ONLY + REBOOT BUTTON + INFINITE LURES TOGGLE. Ralph: phantoms (Mangle,
 // BB) were "stuck in my office" — drag one to a room and the tracker
 // snapped it straight back to the office on the next 500 ms tick,
 // because an "active" phantom always maps to the office. Fix: the
@@ -107,7 +107,11 @@
       '<div class="minimap"><div class="map-area"></div>' +
       '<div class="vent-area"><div class="vent-title">VENTS</div></div>' +
       '<div class="dock"><div class="dock-label">Roster — drag a label onto a room or vent · click a room to view it</div></div></div>' +
-      '<div id="fnaf3-radar-last">Drag a label onto a room</div>';
+      '<div id="fnaf3-radar-last">Drag a label onto a room</div>' +
+      '<div class="radar-controls">' +
+      '<button id="fnaf3-reboot-btn" title="Reboot audio / camera / ventilation instantly, no waiting">Reboot Systems</button>' +
+      '<label title="Keep the audio lure always ready — no recharge wait"><input type="checkbox" id="fnaf3-lures-toggle"> Infinite lures</label>' +
+      '</div>';
     document.body.appendChild(panel);
     var mapEl = panel.querySelector('.minimap');
     var mapArea = panel.querySelector('.map-area');
@@ -117,6 +121,21 @@
     collapseBtn.addEventListener('click', function () {
       panel.classList.toggle('collapsed');
       collapseBtn.textContent = panel.classList.contains('collapsed') ? '▶' : '◀';
+    });
+    // v4.3 controls: Reboot Systems button + Infinite lures toggle.
+    var rebootBtn = panel.querySelector('#fnaf3-reboot-btn');
+    if (rebootBtn) rebootBtn.addEventListener('click', function () {
+      var b = window.__fnaf3RadarBridge;
+      if (b && b.rebootSystems) {
+        var ok = b.rebootSystems();
+        var last = document.getElementById('fnaf3-radar-last');
+        if (last) last.textContent = ok ? 'Systems rebooted instantly' : 'No system error to reboot';
+      }
+    });
+    var luresToggle = panel.querySelector('#fnaf3-lures-toggle');
+    if (luresToggle) luresToggle.addEventListener('change', function () {
+      var b = window.__fnaf3RadarBridge;
+      if (b && b.setInfiniteLures) b.setInfiniteLures(luresToggle.checked);
     });
 
     // Rooms (drop zones), positioned on the real map layout.

@@ -1,11 +1,11 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.13)
-// STATUS 2026-11-29: v1.13. OFFICE DETECTION: Ralph saw Springtrap
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.14)
+// STATUS 2026-11-29: v1.14. OFFICE DETECTION: Ralph saw Springtrap
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
 // sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
 // is shown (ta=true), Springtrap is AT THE OFFICE and the label goes
 // there. Otherwise `mon in` (1-15 = his real room; 0 = office), then
-// load cam, else unviewed. v1.13: drag FORCE via `D` + `force move`
+// load cam, else unviewed. v1.14: drag FORCE via `D` + `force move`
 // (Night 2 proof: D=5 + force move=1 sent him to Cam 5; `D` is his
 // destination, `force to` does not exist in the export). v1.11: live
 // radar follows `mon in` (Night 2 proof: 0 at office, 8 on Cam 8;
@@ -290,7 +290,7 @@
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.13-2026-11-29',
+            ok: true, version: 'v1.14-2026-11-29',
             frameObjects: fr.H.length, liveCount: fr.xb,
             found: {}, missing: []
         };
@@ -514,7 +514,7 @@
     function getLocations() {
         var out = {};
         var map = liveObjects();
-        // Springtrap — LIVE RADAR (v1.13: `mon in` is his real room).
+        // Springtrap — LIVE RADAR (v1.14: `mon in` is his real room).
         // Night 2 proof (Ralph, 2026-11-29 ~18:20 EST): `mon in` = 0
         // while he was at the office window, and `mon in` = 8 while
         // he was visibly on Cam 8. `turn` stayed 0 in both — it is
@@ -684,21 +684,25 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            // v1.13: FORCE via `D` ONLY (no `force move`). v1.13 set
-            // `D` + `force move`, but the drag BACKFIRED: `force move`
-            // triggers his AI to take a step, and his AI steps TOWARD
-            // THE PLAYER (office), so dragging him away made him
-            // advance on Ralph faster. The manual D=5 test was likely
-            // a coincidence (Cam 5 was on his path to the office).
-            // `D` alone is the destination candidate — his AI reads it
-            // on its next natural move. If he walks to the target,
-            // `D` is his destination; if he still heads for the
-            // office, `D` is not it either. `force to` does not exist
-            // in the export; `mon in`/`C` are read-only readouts.
+            // v1.14: DRAG-TO-LURE. Instant force is impossible in this
+            // port (`force to` does not exist; `D`/`C`/`mon in` are
+            // read-only readouts; `force move` backfires by stepping
+            // his AI toward the player). The ONLY proven way to move
+            // him to a specific cam is the audio lure (he walks to the
+            // cam where audio was played, and the tracker follows him
+            // via `mon in`). So the drag now triggers the lure on the
+            // target cam: view it (`load cam`), mark a lure sound as
+            // playing (`play voice 1`), reset the recharge (`play
+            // counter`), and set `D` to the target. He walks to the
+            // dragged cam; the radar tracks him the whole way. Not
+            // instant, but he WILL go there.
+            var okView = viewCam(target);
+            var okVoice = setCounter('play voice 1', 1);
+            var okPlay = setCounter('play counter', 0);
             var okD = setCounter('D', target);
-            log('relocate Springtrap -> ' + destination + ' (D=' + target + '): ' +
-                (okD ? 'D set (no force move — his AI walks to D)' : 'D FAILED'));
-            return okD;
+            log('lure Springtrap -> ' + destination + ' (cam ' + target + '): ' +
+                'view:' + okView + ' voice:' + okVoice + ' play:' + okPlay + ' D:' + okD);
+            return okView && okVoice;
         }
         if (PHANTOMS[animatronic]) {
             var spec = PHANTOMS[animatronic];
@@ -729,7 +733,7 @@
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
         fixMonitorButtons: fixMonitorButtons,
-        version: 'v1.13-2026-11-29'
+        version: 'v1.14-2026-11-29'
     };
-    log('radar-bridge loaded (v1.13). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.14). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

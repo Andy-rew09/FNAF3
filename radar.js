@@ -1,5 +1,5 @@
 // FNAF 3 radar hack — FNAF 2-style minimap overlay, written from scratch.
-// v4.1 (2026-11-29): MANUAL PLACEMENT STICKS. Ralph: phantoms (Mangle,
+// v4.2 (2026-11-29): SPRINGTRAP ALWAYS FOLLOWS TRACKER. Ralph: phantoms (Mangle,
 // BB) were "stuck in my office" — drag one to a room and the tracker
 // snapped it straight back to the office on the next 500 ms tick,
 // because an "active" phantom always maps to the office. Fix: the
@@ -326,6 +326,12 @@
     // state (e.g. an "active" phantom) still maps to the office. It
     // moves again only when the game itself moves that animatronic
     // (Springtrap changes room, a phantom goes idle).
+    // v4.2: SPRINGTRAP always follows the tracker. `mon in` is his
+    // REAL room (not a vague state like a phantom's "active"), so a
+    // dragged Springtrap label must NOT stick — the drag is a MOVE
+    // command, not a placement. If the label stuck on the drag target,
+    // it lied (showed Cam 9 while he was on Cam 2). Phantoms keep the
+    // sticky v4.1 behaviour.
     var lastTrackedRoom = {};
     window.addEventListener('fnaf3-radar-locations', function (ev) {
       var locs = (ev && ev.detail) || {};
@@ -343,7 +349,7 @@
           else if (info.location === 'idle') roomId = 'dock';
           else roomId = 'dock'; // no object (Bonnie): dock
         }
-        if (lastTrackedRoom[key] !== roomId) {
+        if (key === 'springtrap' || lastTrackedRoom[key] !== roomId) {
           lastTrackedRoom[key] = roomId;
           placeIcon(key, roomId);
         }

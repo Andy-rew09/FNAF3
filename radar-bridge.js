@@ -1,11 +1,11 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.14)
-// STATUS 2026-11-29: v1.14. OFFICE DETECTION: Ralph saw Springtrap
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.15)
+// STATUS 2026-11-29: v1.15. OFFICE DETECTION: Ralph saw Springtrap
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
 // sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
 // is shown (ta=true), Springtrap is AT THE OFFICE and the label goes
 // there. Otherwise `mon in` (1-15 = his real room; 0 = office), then
-// load cam, else unviewed. v1.14: drag FORCE via `D` + `force move`
+// load cam, else unviewed. v1.15: TRACK-ONLY (drag just views the cam; no lure/force). v1.14: drag FORCE via `D` + `force move`
 // (Night 2 proof: D=5 + force move=1 sent him to Cam 5; `D` is his
 // destination, `force to` does not exist in the export). v1.11: live
 // radar follows `mon in` (Night 2 proof: 0 at office, 8 on Cam 8;
@@ -597,6 +597,7 @@
         window.setInterval(broadcastLocations, 500);
         window.setInterval(fixCamLabels, 500);
         window.setInterval(fixMonitorButtons, 500);
+        window.setInterval(tickInfiniteLures, 500);
     }
 
     // --- the move ------------------------------------------------------------
@@ -675,6 +676,57 @@
         log('view cam ' + (n < 10 ? '0' + n : n) + ': ' + (ok ? 'load cam set' : 'FAILED'));
         return ok;
     }
+    // v1.15: INSTANT REBOOT. Ralph wants a button that reboots his
+    // systems (audio / camera / ventilation) WITHOUT waiting for the
+    // reboot timer. The game tracks reboot progress in the `rebooting`
+    // Counter and shows the error sprites (`audio error`, `camera
+    // error`, `ventilation error`, `ventilation error 2`). Setting
+    // `rebooting` to its max completes any in-progress reboot
+    // instantly; hiding the error sprites clears the error UI. Only
+    // does anything when a reboot is in progress or an error is shown
+    // (so it can't start a spurious reboot when all systems are fine).
+    var REBOOT_ERRORS = ['audio error', 'camera error', 'ventilation error', 'ventilation error 2'];
+    function rebootSystems() {
+        var map = liveObjects();
+        var reb = map['rebooting'] && map['rebooting'][0];
+        var active = false;
+        REBOOT_ERRORS.forEach(function (name) {
+            var o = map[name] && map[name][0];
+            if (o && o.ta) active = true;
+        });
+        if (reb && typeof reb.oa === 'number' && reb.oa > 0) active = true;
+        if (!active) { log('rebootSystems: no error / no reboot in progress — nothing to do'); return false; }
+        var ok = false;
+        if (reb) {
+            var max = (typeof reb.Lc === 'number') ? reb.Lc : 999;
+            ok = setCounter('rebooting', max);
+        }
+        REBOOT_ERRORS.forEach(function (name) {
+            var o = map[name] && map[name][0];
+            if (o && o.ta) { o.ta = false; }
+        });
+        log('rebootSystems: reboot completed instantly (rebooting set to max, error sprites hidden)');
+        return ok;
+    }
+    // v1.15: INFINITE LURES. The audio lure has a recharge: `play
+    // counter` counts UP and the Play Audio button is only ready when
+    // it is >= PLAY_READY_AT (5). When infinite lures is ON, the
+    // 500 ms tick pins `play counter` at ready so the lure is always
+    // available — no waiting for the recharge. Toggle from the radar
+    // panel ("Infinite lures" checkbox).
+    var infiniteLures = false;
+    function setInfiniteLures(on) {
+        infiniteLures = !!on;
+        log('infinite lures ' + (infiniteLures ? 'ON — play counter pinned at ready' : 'OFF — normal recharge'));
+        return infiniteLures;
+    }
+    function tickInfiniteLures() {
+        if (!infiniteLures) return;
+        var pc = liveRecord('play counter');
+        if (pc && typeof pc.oa === 'number' && pc.oa < 5) {
+            setCounter('play counter', 99);
+        }
+    }
     function move(animatronic, destination) {
         animatronic = normalizeName(animatronic);
         destination = (destination || '').toLowerCase();
@@ -684,25 +736,18 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            // v1.14: DRAG-TO-LURE. Instant force is impossible in this
-            // port (`force to` does not exist; `D`/`C`/`mon in` are
-            // read-only readouts; `force move` backfires by stepping
-            // his AI toward the player). The ONLY proven way to move
-            // him to a specific cam is the audio lure (he walks to the
-            // cam where audio was played, and the tracker follows him
-            // via `mon in`). So the drag now triggers the lure on the
-            // target cam: view it (`load cam`), mark a lure sound as
-            // playing (`play voice 1`), reset the recharge (`play
-            // counter`), and set `D` to the target. He walks to the
-            // dragged cam; the radar tracks him the whole way. Not
-            // instant, but he WILL go there.
+            // v1.15: TRACK-ONLY. Ralph: "just make it track him" — the
+            // drag-to-lure (v1.14) was a hack that only worked a small
+            // % of the time and he wants a real force, which does NOT
+            // exist in this game (deep .mfa decode: `force to`/`force
+            // move` are orphans, `mon in` is a readout, the AI moves
+            // him one step at a time). So the drag no longer tries to
+            // move or lure him — it just views the target cam (like
+            // click-to-view) so Ralph can check if he's there. The
+            // radar label always follows his REAL room via `mon in`.
             var okView = viewCam(target);
-            var okVoice = setCounter('play voice 1', 1);
-            var okPlay = setCounter('play counter', 0);
-            var okD = setCounter('D', target);
-            log('lure Springtrap -> ' + destination + ' (cam ' + target + '): ' +
-                'view:' + okView + ' voice:' + okVoice + ' play:' + okPlay + ' D:' + okD);
-            return okView && okVoice;
+            log('track-only: Springtrap drag -> ' + destination + ' (view cam ' + target + ', no lure/force)');
+            return okView;
         }
         if (PHANTOMS[animatronic]) {
             var spec = PHANTOMS[animatronic];
@@ -733,7 +778,9 @@
         createObject: createObject, findDescriptor: findDescriptor,
         fixCamLabels: fixCamLabels,
         fixMonitorButtons: fixMonitorButtons,
-        version: 'v1.14-2026-11-29'
+        rebootSystems: rebootSystems,
+        setInfiniteLures: setInfiniteLures,
+        version: 'v1.15-2026-11-29'
     };
-    log('radar-bridge loaded (v1.14). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.15). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

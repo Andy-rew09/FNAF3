@@ -1,5 +1,5 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.17)
-// STATUS 2026-11-29: v1.17. OFFICE DETECTION: Ralph saw Springtrap
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.19)
+// STATUS 2026-12-01: v1.19. PORTED TO RUNTIME BUILD 296.8 (Fusion re-export): all minified paths renamed per RUNTIME_2968_PATHS.md — app `Qc`->`$b`, name lookup `Pc.qk(Ue).Pv`->`gc.qj(lf).vx`, counter `oa`->`wa` (min `nb`->`yb`, max `Lc`->`Wc`, setter `fb()`->`qb()`), AV `S.Ta`->`P.Oa`, position `u/o`->`v/u`, visibility `ta`->`ra`, draw list `Aa.Nd`->`Da.qe` / `ke`->`Ae`, frame `G`->`H` / `H`->`I` / `xb`->`wb`. v1.18: REAL FORCE via .mfa event 774: drag Springtrap to a cam sets `RadarTarget` = cam number and the game's own event teleports him there instantly (set `mon in` = RadarTarget, then RadarTarget = 0). v1.17: INFINITE LURES PIN=7 (5 was below threshold). v1.16: INFINITE LURES PIN=5 (99 overflowed). v1.15: TRACK-ONLY (drag just views the cam; no lure/force). v1.14: drag FORCE via `D` + `force move`
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
 // sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
@@ -87,44 +87,44 @@
 // src/Runtime.js (325,125 B, Clickteam Fusion HTML5 Exporter
 // Build 291.2), same exporter family as FNAF 4 but a different
 // minified build, so the short names differ. Proof points:
-//   - Live objects: the current frame is `app.G` (app.G = new h(this)
+//   - Live objects: the current frame is `app.H` (app.H = new h(this)
 //     on frame load); its object list is `G.H` (array, nulls possible;
 //     `G.xb` = live count). Creation fills `H[m] = k`.
 //   - App: `new Runtime()` does NOT hold the app — `Wd(a,b)` does
-//     `ma.Qc = new l(a,c,b)` where `ma` is the Runtime instance, so
-//     the app is `__fnaf3Runtime.Qc` (FNAF 4's equivalent is `Pc` —
-//     v1.0 used `rt.Pc` and that is why probe() failed with
+//     `ma.$b = new l(a,c,b)` where `ma` is the Runtime instance, so
+//     the app is `__fnaf3Runtime.$b` (FNAF 4's equivalent is `Pc` —
+//     v1.0 used `rt.gc` and that is why probe() failed with
 //     'no-frame' even in a night: on the Runtime, `Pc` is undefined;
 //     `Pc` is a property of the APP, the object controller, see
-//     below). The frame is `Qc.G`, names are at `Qc.Pc.qk(Ue).Pv`
+//     below). The frame is `Qc.G`, names are at `Qc.gc.qj(Ue).vx`
 //     (see below). Fall back to rt itself so stubbed harnesses keep
 //     working.
 //   - Names: `Cf` is the OI index ONLY on the frame's object
-//     DESCRIPTOR (`ya.load: this.Cf = a.s()`), NOT on live
-//     instances — v1.0-v1.2 used `obj.Cf` and probe() found nothing
+//     DESCRIPTOR (`ya.load: this.dg = a.s()`), NOT on live
+//     instances — v1.0-v1.2 used `obj.dg` and probe() found nothing
 //     (2026-11-29: ok:true, 200 live, found:{}). Live instances
 //     carry `Ue` (OI index), stamped by the frame at registration
-//     (`ru(): k.Ue = b`, FNAF 4's parallel is `k.Se = b`; the base
-//     class F inits `this.Ue = 0`). The name is
-//     `app.Pc.qk(obj.Ue).Pv` — `app.Pc` is the object controller
+//     (`ru(): k.lf = b`, FNAF 4's parallel is `k.Se = b`; the base
+//     class F inits `this.lf = 0`). The name is
+//     `app.gc.qj(obj.lf).vx` — `app.gc` is the object controller
 //     (FNAF 4's `app.Oc`), `qk` is its index->definition lookup
 //     (FNAF 4's `nk`), and `Pv` is the editor name string, set from
-//     chunk 17477 (`this.wc[b].Pv = a.Mb()`, FNAF 4's `Qv`/`Lb()`).
-//     v1.3: objectName() reads `obj.Ue` first, falls back to the
-//     sprite's own `obj.ae.Pv` (`fa` stores its definition as `ae`),
-//     then to `qk(obj.Cf)` for descriptor-shaped objects.
-//   - Position: `obj.u` = X, `obj.o` = Y (expression evaluators
-//     `Vc` reads `b.u`, `Uc` reads `b.o`). Dirty flags `obj.b.L` /
-//     `obj.b.Pa`; moved-flag `obj.A.P` (64 hits, same as FNAF 4).
+//     chunk 17477 (`this.wc[b].vx = a.Mb()`, FNAF 4's `Qv`/`Lb()`).
+//     v1.3: objectName() reads `obj.lf` first, falls back to the
+//     sprite's own `obj.oe.vx` (`fa` stores its definition as `ae`),
+//     then to `qj(obj.dg)` for descriptor-shaped objects.
+//   - Position: `obj.v` = X, `obj.u` = Y (expression evaluators
+//     `Vc` reads `b.v`, `Uc` reads `b.u`). Dirty flags `obj.b.O` /
+//     `obj.b.Sa`; moved-flag `obj.B.T` (64 hits, same as FNAF 4).
 //   - Alterable values: `obj.S` holds them; values live in
-//     `obj.S.Ta[N]` (FNAF 4's `S.Sa`; evaluators `Jc`/`Ec` read
-//     `b.S.Ta` / `b.S.Cq(slot)`, strings `b.S.gA(slot)`).
+//     `obj.P.Oa[N]` (FNAF 4's `S.Sa`; evaluators `Jc`/`Ec` read
+//     `b.P.Oa` / `b.S.Cq(slot)`, strings `b.S.gA(slot)`).
 //     v1 does not write AVs — the relocate path is counters only.
 //   - Counters (`force to`, `force move`, `forced X`, `AI`, ...):
-//     value is `obj.oa` (FNAF 4's `pa`). Proven by the counter
-//     expression (`Tc` evaluates `b.oa`) and the save/load code
-//     (`a.oa = f.value, a.nb = f.nb, a.Lc = f.Lc`). Min `obj.nb`,
-//     max `obj.Lc` (FNAF 4's `Kc`). The game's own setter also calls
+//     value is `obj.wa` (FNAF 4's `pa`). Proven by the counter
+//     expression (`Tc` evaluates `b.wa`) and the save/load code
+//     (`a.wa = f.value, a.yb = f.yb, a.Wc = f.Wc`). Min `obj.yb`,
+//     max `obj.Wc` (FNAF 4's `Kc`). The game's own setter also calls
 //     `fb()` on change — setCounter() calls it when present, so the
 //     write is byte-equivalent to the game's own Set-Counter action.
 // What is STILL untested (needs a live play-test): that `G.H` holds
@@ -216,37 +216,37 @@
     }
 
     function runtime() { return window.__fnaf3Runtime || null; }
-    // The app is NOT the Runtime instance — it is rt.Qc
-    // (Wd(): ma.Qc = new l(...), ma === the Runtime instance).
-    // v1.0 used rt.Pc — wrong: Pc is the APP's object controller,
+    // The app is NOT the Runtime instance — it is rt.$b
+    // (Wd(): ma.$b = new l(...), ma === the Runtime instance).
+    // v1.0 used rt.gc — wrong: Pc is the APP's object controller,
     // not the Runtime's app holder. That is why probe() said
     // 'no-frame' even on a running night.
-    // The frame is app.G, names are app.Pc.qk(Cf).Pv.
+    // The frame is app.H, names are app.gc.qj(dg).vx.
     function app() {
         var rt = runtime();
-        return rt ? (rt.Qc || rt) : null;
+        return rt ? (rt.$b || rt) : null;
     }
     function frame() {
         var a = app();
-        return a && a.G ? a.G : null;
+        return a && a.H ? a.H : null;
     }
 
-    // Editor name of a live object: app.Pc.qk(obj.Ue).Pv (see header).
-    // Sprites also carry their definition as obj.ae (fa stores it),
-    // so obj.ae.Pv is a fallback; qk(obj.Cf) is a last resort for
+    // Editor name of a live object: app.gc.qj(obj.lf).vx (see header).
+    // Sprites also carry their definition as obj.oe (fa stores it),
+    // so obj.oe.vx is a fallback; qj(obj.dg) is a last resort for
     // descriptor-shaped objects. Falls back to null (never throws).
     function objectName(rt, obj) {
         try {
-            if (obj.ae && typeof obj.ae.Pv === 'string') return obj.ae.Pv;
+            if (obj.oe && typeof obj.oe.vx === 'string') return obj.oe.vx;
             var a = app();
-            if (!a || !a.Pc || typeof a.Pc.qk !== 'function') return null;
-            if (typeof obj.Ue === 'number') {
-                var def = a.Pc.qk(obj.Ue);
-                if (def && typeof def.Pv === 'string') return def.Pv;
+            if (!a || !a.gc || typeof a.gc.qk !== 'function') return null;
+            if (typeof obj.lf === 'number') {
+                var def = a.gc.qj(obj.lf);
+                if (def && typeof def.vx === 'string') return def.vx;
             }
-            if (typeof obj.Cf === 'number') {
-                var def2 = a.Pc.qk(obj.Cf);
-                return def2 && typeof def2.Pv === 'string' ? def2.Pv : null;
+            if (typeof obj.dg === 'number') {
+                var def2 = a.gc.qj(obj.dg);
+                return def2 && typeof def2.vx === 'string' ? def2.vx : null;
             }
             return null;
         } catch (e) { return null; }
@@ -255,9 +255,9 @@
     function liveObjects() {
         var rt = runtime(), fr = frame();
         var map = {};
-        if (!fr || !fr.H) return map;
-        for (var i = 0; i < fr.H.length; i++) {
-            var o = fr.H[i];
+        if (!fr || !fr.I) return map;
+        for (var i = 0; i < fr.I.length; i++) {
+            var o = fr.I[i];
             if (!o) continue;
             var name = objectName(rt, o);
             if (name) (map[name] = map[name] || []).push(o);
@@ -282,16 +282,16 @@
             return { ok: false, reason: 'no-runtime' };
         }
         var fr = frame();
-        if (!fr || !fr.H) {
-            log('PROBE FAILED: no current frame (app.G.H missing). ' +
+        if (!fr || !fr.I) {
+            log('PROBE FAILED: no current frame (app.H.H missing). ' +
                 'Start a night first, then run probe() again.');
             return { ok: false, reason: 'no-frame' };
         }
         var names = Object.keys(COUNTERS).concat(SPRITES);
         var map = liveObjects();
         var report = {
-            ok: true, version: 'v1.14-2026-11-29',
-            frameObjects: fr.H.length, liveCount: fr.xb,
+            ok: true, version: 'v1.19-2026-12-01',
+            frameObjects: fr.I.length, liveCount: fr.wb,
             found: {}, missing: []
         };
         names.forEach(function (name) {
@@ -299,11 +299,11 @@
             if (!list || !list.length) { report.missing.push(name); return; }
             var o = list[0];
             var info = {
-                count: list.length, Ue: o.Ue, type: o.Da,
-                x: o.u, y: o.o,
-                hasAV: !!(o.S && o.S.Ta),
-                avLength: o.S && o.S.Ta ? o.S.Ta.length : null,
-                counter: typeof o.oa === 'number' ? { oa: o.oa, min: o.nb, max: o.Lc } : null,
+                count: list.length, lf: o.lf, type: o.Ba,
+                x: o.v, y: o.u,
+                hasAV: !!(o.P && o.P.Oa),
+                avLength: o.P && o.P.Oa ? o.P.Oa.length : null,
+                counter: typeof o.wa === 'number' ? { wa: o.wa, min: o.yb, max: o.Wc } : null,
                 hasMovement: !!o.b
             };
             report.found[name] = info;
@@ -313,41 +313,41 @@
     }
 
     // --- live writes ---------------------------------------------------------
-    // A "counter" object's value is its .oa field (see header). Direct
+    // A "counter" object's value is its .wa field (see header). Direct
     // write mirrors the game's own save/load restore; calling fb() (when
     // present) mirrors the game's own setter, which fires fb() on change.
     function setCounter(name, value) {
         var rec = liveRecord(name);
         if (!rec) return false;
-        if (typeof rec.oa !== 'number') {
-            log('no .oa counter field on ' + name);
+        if (typeof rec.wa !== 'number') {
+            log('no .wa counter field on ' + name);
             return false;
         }
-        rec.oa = value;
-        if (rec.b) { rec.b.L = true; }
-        try { if (typeof rec.fb === 'function') rec.fb(); } catch (e) { /* best-effort */ }
-        log('set counter: ' + name + ' .oa = ' + value +
-            (typeof rec.Lc === 'number' ? ' (min ' + rec.nb + ', max ' + rec.Lc + ')' : ''));
+        rec.wa = value;
+        if (rec.b) { rec.b.O = true; }
+        try { if (typeof rec.qb === 'function') rec.qb(); } catch (e) { /* best-effort */ }
+        log('set counter: ' + name + ' .wa = ' + value +
+            (typeof rec.Wc === 'number' ? ' (min ' + rec.yb + ', max ' + rec.Wc + ')' : ''));
         return true;
     }
 
     function getCounter(name) {
         var rec = liveRecord(name);
-        if (!rec || typeof rec.oa !== 'number') return null;
-        return rec.oa;
+        if (!rec || typeof rec.wa !== 'number') return null;
+        return rec.wa;
     }
 
     function setPosition(name, x, y) {
         var rec = liveRecord(name);
         if (!rec) return false;
-        if (typeof rec.u !== 'number' || typeof rec.o !== 'number') {
-            log('position fields not numeric .u/.o on ' + name);
+        if (typeof rec.v !== 'number' || typeof rec.u !== 'number') {
+            log('position fields not numeric .v/.u on ' + name);
             return false;
         }
-        rec.u = x; rec.o = y;
-        if (rec.b) { rec.b.L = true; rec.b.Pa = true; }
-        if (rec.A) rec.A.P = true;
-        log('set position: ' + name + ' -> (' + x + ', ' + y + ') via .u/.o');
+        rec.v = x; rec.u = y;
+        if (rec.b) { rec.b.O = true; rec.b.Sa = true; }
+        if (rec.B) rec.B.T = true;
+        log('set position: ' + name + ' -> (' + x + ', ' + y + ') via .v/.u');
         return true;
     }
 
@@ -385,10 +385,10 @@
     // whichever list really contains the object — never guess.
     function labelContainer(label) {
         var cands = [];
-        if (label.ka) cands.push(label.ka);
-        if (label.wa) {
-            if (label.wa.Qa) cands.push(label.wa.Qa);
-            if (label.wa.Kb) cands.push(label.wa.Kb);
+        if (label.oa) cands.push(label.oa);
+        if (label.Ca) {
+            if (label.Ca.Vb) cands.push(label.Ca.Vb);
+            if (label.Ca.Ra) cands.push(label.Ca.Ra);
         }
         for (var i = 0; i < cands.length; i++) {
             var c = cands[i];
@@ -405,10 +405,10 @@
     // UI_BUTTONS above) — buttons first so their text ends up on top.
     function bringToFront(obj) {
         var cont = labelContainer(obj);
-        if (!cont || typeof cont.Nd !== 'function') return;
+        if (!cont || typeof cont.qe !== 'function') return;
         var idx = cont.children.indexOf(obj);
         if (idx !== -1 && idx !== cont.children.length - 1) {
-            cont.Nd(obj, cont.children.length);
+            cont.qe(obj, cont.children.length);
         }
     }
     // --- monitor button visibility (v1.7, recharge-aware in v1.8) --------
@@ -434,22 +434,22 @@
         var map = liveObjects();
         var roomLabel = map['CAM 01 text'] && map['CAM 01 text'][0];
         var ventLabel = map['cam 12 text'] && map['cam 12 text'][0];
-        var onCamMap = !!(roomLabel && roomLabel.ta);
-        var onVentMap = !!(ventLabel && ventLabel.ta);
+        var onCamMap = !!(roomLabel && roomLabel.ra);
+        var onVentMap = !!(ventLabel && ventLabel.ra);
         if (onCamMap) {
             var pc = map['play counter'] && map['play counter'][0];
-            var ready = !pc || (typeof pc.oa === 'number' && pc.oa >= PLAY_READY_AT);
+            var ready = !pc || (typeof pc.wa === 'number' && pc.wa >= PLAY_READY_AT);
             ['play button', 'play text'].forEach(function (name) {
                 var o = map[name] && map[name][0];
                 if (!o) return;
-                if (ready) { if (!o.ta) o.ta = true; bringToFront(o); }
-                else if (o.ta) { o.ta = false; }
+                if (ready) { if (!o.ra) o.ra = true; bringToFront(o); }
+                else if (o.ra) { o.ra = false; }
             });
         }
         if (onVentMap) {
             ['seal vent button', 'seal vent text'].forEach(function (name) {
                 var o = map[name] && map[name][0];
-                if (o) { if (!o.ta) o.ta = true; bringToFront(o); }
+                if (o) { if (!o.ra) o.ra = true; bringToFront(o); }
             });
         }
     }
@@ -460,11 +460,11 @@
             var label = map[pair[0]] && map[pair[0]][0];
             if (!label) return;
             var btn = map[pair[1]] && map[pair[1]][0];
-            if (btn && typeof btn.u === 'number' && typeof btn.o === 'number') {
-                var tx = btn.u - 23, ty = btn.o - 14;
-                if (label.u !== tx || label.o !== ty) {
-                    label.u = tx; label.o = ty;
-                    if (label.b) { label.b.L = true; label.b.Pa = true; }
+            if (btn && typeof btn.v === 'number' && typeof btn.u === 'number') {
+                var tx = btn.v - 23, ty = btn.u - 14;
+                if (label.v !== tx || label.u !== ty) {
+                    label.v = tx; label.u = ty;
+                    if (label.b) { label.b.O = true; label.b.Sa = true; }
                 }
             }
             bringToFront(label);
@@ -477,11 +477,11 @@
             var label = map[spec[0]] && map[spec[0]][0];
             if (!label) return;
             var btn = map[spec[1]] && map[spec[1]][0];
-            if (btn && typeof btn.u === 'number' && typeof btn.o === 'number') {
-                var tx = btn.u + spec[2], ty = btn.o + spec[3];
-                if (label.u !== tx || label.o !== ty) {
-                    label.u = tx; label.o = ty;
-                    if (label.b) { label.b.L = true; label.b.Pa = true; }
+            if (btn && typeof btn.v === 'number' && typeof btn.u === 'number') {
+                var tx = btn.v + spec[2], ty = btn.u + spec[3];
+                if (label.v !== tx || label.u !== ty) {
+                    label.v = tx; label.u = ty;
+                    if (label.b) { label.b.O = true; label.b.Sa = true; }
                 }
             }
             bringToFront(label);
@@ -528,23 +528,23 @@
         // then `mon in`, then load cam (viewed cam), else unviewed.
         // Detail shows `mon in` + turn + view for live comparison.
         var loadCam = map['load cam'] && map['load cam'][0];
-        var lc = (loadCam && typeof loadCam.oa === 'number') ? loadCam.oa : null;
+        var lc = (loadCam && typeof loadCam.wa === 'number') ? loadCam.wa : null;
         var ai = map['AI'] && map['AI'][0];
         var mc = map['move counter'] && map['move counter'][0];
         var turn = map['turn'] && map['turn'][0];
-        var tv = (turn && typeof turn.oa === 'number') ? turn.oa : null;
+        var tv = (turn && typeof turn.wa === 'number') ? turn.wa : null;
         var monIn = map['mon in'] && map['mon in'][0];
-        var mv = (monIn && typeof monIn.oa === 'number') ? monIn.oa : null;
+        var mv = (monIn && typeof monIn.wa === 'number') ? monIn.wa : null;
         var detail = [];
-        if (ai && typeof ai.oa === 'number') detail.push('AI ' + ai.oa);
-        if (mc && typeof mc.oa === 'number') detail.push('move ' + mc.oa);
+        if (ai && typeof ai.wa === 'number') detail.push('AI ' + ai.wa);
+        if (mc && typeof mc.wa === 'number') detail.push('move ' + mc.wa);
         if (mv !== null) detail.push('mon in ' + mv);
         if (tv !== null) detail.push('turn ' + tv);
         if (lc !== null) detail.push('view ' + lc);
         var atOffice = false;
         ['inwindow', 'attack stage 1', 'attack stage 2', 'attack stage 3', 'attack stage 4', 'GOT YOU', 'GOT YOU 2', 'nearby', 'nearby 2'].forEach(function (name) {
             var o = map[name] && map[name][0];
-            if (o && o.ta) atOffice = true;
+            if (o && o.ra) atOffice = true;
         });
         var cam = null;
         if (atOffice || mv === 0) {
@@ -570,7 +570,7 @@
                 return;
             }
             var c = map[spec.state] && map[spec.state][0];
-            var val = (c && typeof c.oa === 'number') ? c.oa : null;
+            var val = (c && typeof c.wa === 'number') ? c.wa : null;
             out[key] = {
                 location: val ? 'active' : 'idle',
                 label: val ? ('Active (' + val + ')') : 'Idle',
@@ -622,25 +622,25 @@
     // createObject() creates a missing object at runtime through
     // the frame's own create function `ru()`, called EXACTLY the way
     // the frame's own loader calls it:
-    //   ru(desc.Si, desc.Cf, 2147483648, 2147483648, -1, 0, -1, -1)
+    //   ru(desc.Si, desc.dg, 2147483648, 2147483648, -1, 0, -1, -1)
     // (a=descriptor Si, b=OI index, c/d=position-or-default sentinel,
     // e=-1, f=0 flags, g=-1 -> descriptor's own slot, m=-1 first free
     // slot). The descriptor is found by iterating frame.w.vd via
-    // vq()/$n() and matching qk(e.Cf).Pv to the name.
+    // vq()/$n() and matching qj(e.dg).vx to the name.
     function findDescriptor(name) {
         try {
             var fr = frame(), a = app();
-            if (!fr || !fr.w || !fr.w.vd || typeof fr.w.vd.vq !== 'function') return null;
-            if (!a || !a.Pc || typeof a.Pc.qk !== 'function') return null;
-            var e = fr.w.vd.vq(), guard = 0;
+            if (!fr || !fr.A || !fr.A.Hd || typeof fr.A.Hd.vq !== 'function') return null;
+            if (!a || !a.gc || typeof a.gc.qk !== 'function') return null;
+            var e = fr.A.Hd.vq(), guard = 0;
             while (e && guard++ < 5000) {
                 try {
-                    if (typeof e.Cf === 'number') {
-                        var def = a.Pc.qk(e.Cf);
-                        if (def && def.Pv === name) return { Si: e.Si, Cf: e.Cf };
+                    if (typeof e.dg === 'number') {
+                        var def = a.gc.qj(e.dg);
+                        if (def && def.vx === name) return { Si: e.Si, Cf: e.dg };
                     }
                 } catch (err) { /* next */ }
-                e = fr.w.vd.$n();
+                e = fr.A.Hd.$n();
             }
         } catch (err) { /* fall through */ }
         return null;
@@ -655,7 +655,7 @@
         if (!desc) { log('createObject: no descriptor found for ' + name); return -1; }
         var slot = -1;
         try {
-            slot = fr.ru(desc.Si, desc.Cf, 2147483648, 2147483648, -1, 0, -1, -1);
+            slot = fr.ru(desc.Si, desc.dg, 2147483648, 2147483648, -1, 0, -1, -1);
         } catch (err) {
             log('createObject: ru() threw: ' + (err && err.message));
             return -1;
@@ -692,18 +692,18 @@
         var active = false;
         REBOOT_ERRORS.forEach(function (name) {
             var o = map[name] && map[name][0];
-            if (o && o.ta) active = true;
+            if (o && o.ra) active = true;
         });
-        if (reb && typeof reb.oa === 'number' && reb.oa > 0) active = true;
+        if (reb && typeof reb.wa === 'number' && reb.wa > 0) active = true;
         if (!active) { log('rebootSystems: no error / no reboot in progress — nothing to do'); return false; }
         var ok = false;
         if (reb) {
-            var max = (typeof reb.Lc === 'number') ? reb.Lc : 999;
+            var max = (typeof reb.Wc === 'number') ? reb.Wc : 999;
             ok = setCounter('rebooting', max);
         }
         REBOOT_ERRORS.forEach(function (name) {
             var o = map[name] && map[name][0];
-            if (o && o.ta) { o.ta = false; }
+            if (o && o.ra) { o.ra = false; }
         });
         log('rebootSystems: reboot completed instantly (rebooting set to max, error sprites hidden)');
         return ok;
@@ -727,7 +727,7 @@
         // game's real ready threshold is higher (audio was observed
         // playable at counter 7, so 7 is a known-ready value).
         // 99 overflowed; 5 was below threshold. Pin to 7 every tick.
-        if (pc && typeof pc.oa === 'number' && pc.oa !== 7) {
+        if (pc && typeof pc.wa === 'number' && pc.wa !== 7) {
             setCounter('play counter', 7);
         }
     }
@@ -740,18 +740,21 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            // v1.17: INFINITE LURES PIN=7 (5 was below threshold). v1.16: INFINITE LURES PIN=5 (99 overflowed). v1.15: TRACK-ONLY. Ralph: "just make it track him" — the
-            // drag-to-lure (v1.14) was a hack that only worked a small
-            // % of the time and he wants a real force, which does NOT
-            // exist in this game (deep .mfa decode: `force to`/`force
-            // move` are orphans, `mon in` is a readout, the AI moves
-            // him one step at a time). So the drag no longer tries to
-            // move or lure him — it just views the target cam (like
-            // click-to-view) so Ralph can check if he's there. The
-            // radar label always follows his REAL room via `mon in`.
+            // v1.18: REAL FORCE via .mfa event 774 (Fusion re-export 2026-12-01).
+            // The .mfa has a new Counter `RadarTarget` and an event: if
+            // RadarTarget >= 1, set `mon in` = RadarTarget, then RadarTarget = 0.
+            // Dragging Springtrap to a cam sets RadarTarget = cam number and the
+            // game's own event teleports him there instantly. This replaces the
+            // track-only drag (v1.15-v1.17) and the dead D/force-move lure
+            // (v1.12-v1.14). Office drag = no force (just view), since the
+            // force event only fires for cam numbers 1-15.
+            var okForce = false;
+            if (destination !== 'office' && target >= 1 && target <= 15) {
+                okForce = setCounter('RadarTarget', target);
+                log('FORCE: Springtrap -> cam ' + target + ' (RadarTarget=' + target + '): ' + (okForce ? 'set' : 'SET FAILED'));
+            }
             var okView = viewCam(target);
-            log('track-only: Springtrap drag -> ' + destination + ' (view cam ' + target + ', no lure/force)');
-            return okView;
+            return okForce || okView;
         }
         if (PHANTOMS[animatronic]) {
             var spec = PHANTOMS[animatronic];
@@ -784,7 +787,7 @@
         fixMonitorButtons: fixMonitorButtons,
         rebootSystems: rebootSystems,
         setInfiniteLures: setInfiniteLures,
-        version: 'v1.17-2026-11-29'
+        version: 'v1.19-2026-12-01'
     };
-    log('radar-bridge loaded (v1.17). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.19). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

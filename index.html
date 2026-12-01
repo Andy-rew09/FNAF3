@@ -39,6 +39,7 @@
   <meta name="HandheldFriendly" content="true" />
 
   <title>Clickteam Fusion Developer 2.5+ HTML5 Runtime</title>
+  <link rel="stylesheet" href="radar.css">
 
 	<script>
 	   	// Detection of old browsers that do not support the canvas element
@@ -89,10 +90,13 @@
         // Calls the runtime
         // First parameter : name of the canvas element
         // Second parameter : path to the cch file. Images and sounds must lay beside this file
-        new Runtime("MMFCanvas", "resources/FNAF 3 andrew build.cch");
+        window.__fnaf3Runtime = new Runtime("MMFCanvas", "resources/FNAF 3 andrew build.cch");
     }
     // RUNTIMESTARTEND
 </script>
+
+<script src="radar-bridge.js"></script>
+<script src="radar.js"></script>
 
 </body>
 </html>

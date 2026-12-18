@@ -1,9 +1,15 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.18)
-// STATUS 2026-12-18: v1.18 STEP-RELAY (Kimi design): Springtrap drag
-// sets `action selected` toward the drop cam and pulses `force move`,
-// letting the game's own move event step him room by room until he
-// arrives (relocate, not lure/pin). Unverified: force-move handler
-// must honor the preset `action selected` instead of re-rolling.
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.19)
+// STATUS 2026-12-18: v1.19 ASYNC FAST RELAY: v1.18's synchronous
+// step-relay worked but slowly (Ralph play-test: 'he moves there but
+// it's not instant, just a strong suggestion') — the event program
+// only processes `force move` once per game tick, so a tight JS loop
+// lands ~1 step and natural AI rolls interfere between steps. Now
+// drag starts a 50ms interval that re-asserts `action selected`
+// toward the target and pulses `force move` every tick until
+// `mon in` == target (timeout 5s/40 pulses; new drag cancels).
+// v1.18 STEP-RELAY (Kimi design): preset roll direction + pulse
+// `force move`, game's own move event steps him room by room
+// (relocate, not lure/pin).
 // v1.17. OFFICE DETECTION: Ralph saw Springtrap
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
@@ -736,31 +742,73 @@
             setCounter('play counter', 7);
         }
     }
-    // --- step relay (v1.18) --------------------------------------------------
+    // --- async fast relay (v1.19) -------------------------------------------
     // No JS-writable field sets Springtrap's room directly (mon in is a
     // readout). Instead: preset the AI roll direction (`action selected`
     // 2 = back one cam, 3 = forward one cam) and pulse `force move` so
-    // the game's own move event performs each one-room step. After the
-    // loop his AI is in the real target room and continues from there.
-    function stepTo(target) {                     // target 1..15
-        for (var i = 0; i < 16; i++) {
+    // the game's own move event performs each one-room step. v1.18 did
+    // this in a synchronous loop, but the event program processes
+    // `force move` once per game tick, so only ~1 step landed per drag
+    // and natural rolls wandered him between steps. v1.19 pulses on a
+    // 50ms interval, re-asserting direction every tick, until arrival.
+    var relay = null;   // {target,destination,timer,pulses,startedAt,lastCur,stuck,flipped}
+    function cancelRelay(reason) {
+        if (!relay) return false;
+        clearInterval(relay.timer);
+        log('step-relay cancelled (' + (reason || 'manual') + ') at mon in=' +
+            getCounter('mon in') + ' target=' + relay.target);
+        relay = null;
+        return true;
+    }
+    function relayState() {
+        if (!relay) return null;
+        return { target: relay.target, destination: relay.destination,
+                 pulses: relay.pulses, lastCur: relay.lastCur,
+                 elapsedMs: Date.now() - relay.startedAt };
+    }
+    function startRelay(target, destination) {   // target 1..15
+        cancelRelay('superseded by new drag');
+        var cur0 = getCounter('mon in');
+        if (cur0 === null) { log('step-relay refused: mon in unreadable'); return false; }
+        if (cur0 === target) { log('step-relay: already at cam ' + target); return true; }
+        relay = { target: target, destination: destination || ('cam ' + target),
+                  timer: null, pulses: 0, startedAt: Date.now(),
+                  lastCur: cur0, stuck: 0, flipped: false };
+        relay.timer = setInterval(function () {
+            if (!relay) return;
             var cur = getCounter('mon in');
-            if (cur === target) return true;
-            if (cur === null) return false;
-            // Cams 01-10 are the corridor (01 by the office, 10 far end); 11-15 vents.
-            var away = target > cur ? 3 : 2;      // roll value stepping toward target
-            setCounter('action selected', away);
+            var elapsed = Date.now() - relay.startedAt;
+            if (cur === relay.target) {
+                log('step-relay Springtrap -> ' + relay.destination +
+                    ': relocated in ' + elapsed + 'ms (' + relay.pulses + ' pulses)');
+                clearInterval(relay.timer); relay = null; return;
+            }
+            if (cur === null || elapsed > 5000 || relay.pulses >= 40) {
+                log('step-relay Springtrap -> ' + relay.destination +
+                    ': refused/timeout after ' + elapsed + 'ms, ' + relay.pulses +
+                    ' pulses, final mon in=' + cur);
+                clearInterval(relay.timer); relay = null; return;
+            }
+            if (cur === relay.lastCur) { relay.stuck++; }
+            else { relay.lastCur = cur; relay.stuck = 0; }
+            // Cams 01-10 corridor (01 by office, 10 far end); 11-15 vents.
+            var dir = relay.target > cur ? 3 : 2;
+            if (relay.stuck >= 8) {           // direction meaning may be flipped
+                relay.flipped = !relay.flipped; relay.stuck = 0;
+                log('step-relay: no movement, flipping direction (flipped=' +
+                    relay.flipped + ') at mon in=' + cur);
+            }
+            if (relay.flipped) dir = dir === 3 ? 2 : 3;
+            setCounter('action selected', dir);
             setCounter('force move', 1);
             setCounter('force move', 0);
-            if (getCounter('mon in') === cur) {   // wrong side (roll meaning unknown)
-                setCounter('action selected', away === 3 ? 2 : 3);
-                setCounter('force move', 1);
-                setCounter('force move', 0);
-                if (getCounter('mon in') === cur) return false;
-            }
-        }
-        return getCounter('mon in') === target;
+            relay.pulses++;
+        }, 50);
+        log('step-relay started: mon in=' + cur0 + ' -> cam ' + target +
+            ' (50ms pulses, 5s/40-pulse timeout)');
+        return true;
     }
+    var stepTo = startRelay;   // console/back-compat alias
 
     function move(animatronic, destination) {
         animatronic = normalizeName(animatronic);
@@ -771,15 +819,15 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            // v1.18 STEP-RELAY: preset `action selected` toward the
-            // drop cam + pulse `force move` per room (see stepTo).
-            // Falls back to view-only if the relay is refused (handler
-            // re-rolls or counters absent). Radar label still follows
-            // his REAL room via `mon in`.
-            var okForce = destination !== 'office' && stepTo(target);
+            // v1.19 ASYNC RELAY: interval pulses `force move` with
+            // direction re-asserted every 50ms until arrival/timeout
+            // (see startRelay; completion logs asynchronously).
+            // Radar label still follows his REAL room via `mon in`.
+            var okForce = destination !== 'office' && startRelay(target, destination);
+            if (destination === 'office') cancelRelay('office drag');
             var okView = viewCam(target);
             log('step-relay Springtrap -> ' + destination + ': ' +
-                (okForce ? 'relocated' : 'refused') + ' (view cam ' + target + ')');
+                (okForce ? 'relay started' : 'refused') + ' (view cam ' + target + ')');
             return okForce || okView;
         }
         if (PHANTOMS[animatronic]) {
@@ -804,7 +852,9 @@
     window.addEventListener('fnaf3-radar-move', onRadarMove);
 
     window.__fnaf3RadarBridge = {
-        probe: probe, move: move, stepTo: stepTo, viewCam: viewCam, liveRecord: liveRecord,
+        probe: probe, move: move, stepTo: stepTo, startRelay: startRelay,
+        cancelRelay: cancelRelay, relayState: relayState,
+        viewCam: viewCam, liveRecord: liveRecord,
         liveObjects: liveObjects, getCounter: getCounter,
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
@@ -813,7 +863,7 @@
         fixMonitorButtons: fixMonitorButtons,
         rebootSystems: rebootSystems,
         setInfiniteLures: setInfiniteLures,
-        version: 'v1.18-2026-12-18'
+        version: 'v1.19-2026-12-18'
     };
-    log('radar-bridge loaded (v1.18). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.19). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();

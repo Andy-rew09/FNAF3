@@ -1,5 +1,10 @@
-// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.17)
-// STATUS 2026-11-29: v1.17. OFFICE DETECTION: Ralph saw Springtrap
+// radar-bridge.js — FNAF 3 radar: direct runtime poke (v1.18)
+// STATUS 2026-12-18: v1.18 STEP-RELAY (Kimi design): Springtrap drag
+// sets `action selected` toward the drop cam and pulses `force move`,
+// letting the game's own move event step him room by room until he
+// arrives (relocate, not lure/pin). Unverified: force-move handler
+// must honor the preset `action selected` instead of re-rolling.
+// v1.17. OFFICE DETECTION: Ralph saw Springtrap
 // outside the office window while the tracker said "unviewed" (turn 0,
 // load cam 0) — the tracker had no office state. Now the office
 // sprites are checked FIRST: if `inwindow` or any attack/nearby sprite
@@ -731,6 +736,32 @@
             setCounter('play counter', 7);
         }
     }
+    // --- step relay (v1.18) --------------------------------------------------
+    // No JS-writable field sets Springtrap's room directly (mon in is a
+    // readout). Instead: preset the AI roll direction (`action selected`
+    // 2 = back one cam, 3 = forward one cam) and pulse `force move` so
+    // the game's own move event performs each one-room step. After the
+    // loop his AI is in the real target room and continues from there.
+    function stepTo(target) {                     // target 1..15
+        for (var i = 0; i < 16; i++) {
+            var cur = getCounter('mon in');
+            if (cur === target) return true;
+            if (cur === null) return false;
+            // Cams 01-10 are the corridor (01 by the office, 10 far end); 11-15 vents.
+            var away = target > cur ? 3 : 2;      // roll value stepping toward target
+            setCounter('action selected', away);
+            setCounter('force move', 1);
+            setCounter('force move', 0);
+            if (getCounter('mon in') === cur) {   // wrong side (roll meaning unknown)
+                setCounter('action selected', away === 3 ? 2 : 3);
+                setCounter('force move', 1);
+                setCounter('force move', 0);
+                if (getCounter('mon in') === cur) return false;
+            }
+        }
+        return getCounter('mon in') === target;
+    }
+
     function move(animatronic, destination) {
         animatronic = normalizeName(animatronic);
         destination = (destination || '').toLowerCase();
@@ -740,18 +771,16 @@
         if (animatronic === 'springtrap') {
             var target = forceToValue(destination);
             if (target === null) { log('unknown destination: ' + destination); return false; }
-            // v1.17: INFINITE LURES PIN=7 (5 was below threshold). v1.16: INFINITE LURES PIN=5 (99 overflowed). v1.15: TRACK-ONLY. Ralph: "just make it track him" — the
-            // drag-to-lure (v1.14) was a hack that only worked a small
-            // % of the time and he wants a real force, which does NOT
-            // exist in this game (deep .mfa decode: `force to`/`force
-            // move` are orphans, `mon in` is a readout, the AI moves
-            // him one step at a time). So the drag no longer tries to
-            // move or lure him — it just views the target cam (like
-            // click-to-view) so Ralph can check if he's there. The
-            // radar label always follows his REAL room via `mon in`.
+            // v1.18 STEP-RELAY: preset `action selected` toward the
+            // drop cam + pulse `force move` per room (see stepTo).
+            // Falls back to view-only if the relay is refused (handler
+            // re-rolls or counters absent). Radar label still follows
+            // his REAL room via `mon in`.
+            var okForce = destination !== 'office' && stepTo(target);
             var okView = viewCam(target);
-            log('track-only: Springtrap drag -> ' + destination + ' (view cam ' + target + ', no lure/force)');
-            return okView;
+            log('step-relay Springtrap -> ' + destination + ': ' +
+                (okForce ? 'relocated' : 'refused') + ' (view cam ' + target + ')');
+            return okForce || okView;
         }
         if (PHANTOMS[animatronic]) {
             var spec = PHANTOMS[animatronic];
@@ -775,7 +804,7 @@
     window.addEventListener('fnaf3-radar-move', onRadarMove);
 
     window.__fnaf3RadarBridge = {
-        probe: probe, move: move, viewCam: viewCam, liveRecord: liveRecord,
+        probe: probe, move: move, stepTo: stepTo, viewCam: viewCam, liveRecord: liveRecord,
         liveObjects: liveObjects, getCounter: getCounter,
         setPosition: setPosition, setCounter: setCounter,
         getLocations: getLocations, broadcastLocations: broadcastLocations,
@@ -784,7 +813,7 @@
         fixMonitorButtons: fixMonitorButtons,
         rebootSystems: rebootSystems,
         setInfiniteLures: setInfiniteLures,
-        version: 'v1.17-2026-11-29'
+        version: 'v1.18-2026-12-18'
     };
-    log('radar-bridge loaded (v1.17). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
+    log('radar-bridge loaded (v1.18). Run __fnaf3RadarBridge.probe() on a night, then drag a tile.');
 })();
